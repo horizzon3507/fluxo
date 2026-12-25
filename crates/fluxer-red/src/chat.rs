@@ -524,6 +524,17 @@ pub fn samples() -> Vec<Message> {
     let mut third = sample("3", "Ficou ótimo");
     third.author = person("3", "Caio");
     third.time = "2026-12-21T15:30:00.000Z".into();
+    third.blocks = vec![block(
+        BlockKind::Text,
+        vec![
+            run("Ficou ótimo ", 0),
+            Run {
+                kind: RunKind::Emoji,
+                target: "9".into(),
+                ..run(":fluxer:", 0)
+            },
+        ],
+    )];
     third.files = vec![fluxer_red_net::File {
         name: "tela.png".into(),
         ..Default::default()

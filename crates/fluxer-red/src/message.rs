@@ -87,6 +87,18 @@ fn row_version(
                     });
                 target.hash(&mut h);
             }
+            if run.kind == RunKind::Emoji && !run.target.is_empty() {
+                s.avatars
+                    .version(avatars::emoji_asset_for(s, &run.target).as_ref())
+                    .hash(&mut h);
+            }
+        }
+    }
+    for reaction in &message.reactions {
+        if !reaction.id.is_empty() {
+            s.avatars
+                .version(avatars::emoji_asset_for(s, &reaction.id).as_ref())
+                .hash(&mut h);
         }
     }
     for file in &message.files {
@@ -357,16 +369,73 @@ impl<'a> Press<'a> {
 }
 
 fn runs(s: &State, message: &Message, runs: &[Run], k: &Kit) -> El {
+    let revealed = is_revealed(s, message);
+    let has_emoji = runs.iter().any(|run| {
+        run.kind == RunKind::Emoji
+            && (!run.is(Run::SPOILER) || revealed)
+            && avatars::emoji(s, &run.target, 20.0).is_some()
+    });
+    if !has_emoji {
+        return text_runs(s, message, runs, true, k);
+    }
+    let only_emojis = runs.iter().all(|run| {
+        run.kind == RunKind::Emoji || (run.kind == RunKind::Plain && run.text.trim().is_empty())
+    });
+    let size = if only_emojis { 28.0 } else { 20.0 };
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (idx, run) in runs.iter().enumerate() {
+        let is_image = run.kind == RunKind::Emoji
+            && (!run.is(Run::SPOILER) || revealed)
+            && avatars::emoji(s, &run.target, size).is_some();
+        if is_image {
+            if start < idx {
+                let seg = &runs[start..idx];
+                if !seg
+                    .iter()
+                    .all(|r| r.kind == RunKind::Plain && r.text.trim().is_empty())
+                {
+                    parts.push(text_runs(s, message, seg, false, k));
+                }
+            }
+            if let Some(image) = avatars::emoji(s, &run.target, size) {
+                parts.push(
+                    row()
+                        .key(format!("emoji-{}-{}-{idx}", message.id, run.target))
+                        .role("img")
+                        .label(run.text.clone())
+                        .items_center()
+                        .child(image),
+                );
+            }
+            start = idx + 1;
+        }
+    }
+    if start < runs.len() {
+        let seg = &runs[start..];
+        if !seg
+            .iter()
+            .all(|r| r.kind == RunKind::Plain && r.text.trim().is_empty())
+        {
+            parts.push(text_runs(s, message, seg, false, k));
+        }
+    }
+    row()
+        .w_full()
+        .flex_wrap()
+        .items_center()
+        .gap(4.0)
+        .children(parts)
+}
+
+fn text_runs(s: &State, message: &Message, runs: &[Run], full: bool, k: &Kit) -> El {
     if runs
         .iter()
         .all(|run| run.kind == RunKind::Plain && run.style == 0)
     {
         let words: String = runs.iter().map(|run| run.text.as_str()).collect();
-        return text(words)
-            .color(k.c.text_base)
-            .w_full()
-            .wrap()
-            .selectable(true);
+        let el = text(words).color(k.c.text_base).wrap().selectable(true);
+        return if full { el.w_full() } else { el };
     }
     let revealed = is_revealed(s, message);
     let mut words = String::new();
@@ -448,9 +517,11 @@ fn runs(s: &State, message: &Message, runs: &[Run], k: &Kit) -> El {
     }
     let mut out = rich(words, spans)
         .color(k.c.text_base)
-        .w_full()
         .selectable(true)
         .strikes(strikes);
+    if full {
+        out = out.w_full();
+    }
     for link in links {
         out = out.link(link);
     }

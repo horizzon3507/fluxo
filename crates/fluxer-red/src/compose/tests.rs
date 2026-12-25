@@ -765,3 +765,31 @@ fn cancelling_edit_while_saving_still_rolls_back_on_refusal() {
     assert_eq!(reverted.blocks, before.blocks);
     assert_eq!(reverted.edited, before.edited);
 }
+
+#[test]
+fn custom_server_emojis_render_as_images_in_messages_and_reactions() {
+    let mut rt = start("chat");
+    assert!(rt.find("emoji-3-9-1").is_some());
+    assert!(rt.find("reaction-emoji-3-9").is_some());
+
+    // When the image is not cached yet, both fall back gracefully to text.
+    rt.update(|s, _| s.avatars.forget());
+    settle(&mut rt);
+    assert!(rt.find("emoji-3-9-1").is_none());
+    assert!(rt.find("reaction-emoji-3-9").is_none());
+    assert!(rt.find("reaction-3-fluxer9").is_some());
+
+    // Loading the asset brings both images back.
+    rt.update(|s, _| {
+        s.avatars.put(
+            fluxer_red_net::Asset::Emoji {
+                id: "9".into(),
+                animated: false,
+            },
+            crate::avatars::sample_image([0xE5, 0xC0, 0x7B], [0xD1, 0x9A, 0x66]),
+        );
+    });
+    settle(&mut rt);
+    assert!(rt.find("emoji-3-9-1").is_some());
+    assert!(rt.find("reaction-emoji-3-9").is_some());
+}

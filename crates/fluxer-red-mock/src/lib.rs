@@ -212,6 +212,8 @@ fn answer(mut request: Request, state: &mut State, address: &str) {
                 | "avatars/1/ava-marina.png"
                 | "avatars/2/ava-bia.png"
                 | "guilds/10/users/2/avatars/guild-bia.png"
+                | "emojis/9.png"
+                | "emojis/10.png"
         );
         return files::send(
             request,

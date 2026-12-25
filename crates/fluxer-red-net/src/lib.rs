@@ -17,7 +17,7 @@ pub use files::Attachment;
 pub use fluxer_red_core::{
     Block, BlockKind, Channel, Community, CoreError, CustomStatus, Directory, File, Focus,
     MemberRow, Members, Message, Notice, Own, Page, Person, Reaction, Reply, Rules, Run, RunKind,
-    Volume,
+    ServerEmoji, Volume,
 };
 pub use gateway::{End, News, Pace, Watch};
 pub use handoff::{Handoff, HandoffStatus};

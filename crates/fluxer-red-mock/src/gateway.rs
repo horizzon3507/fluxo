@@ -94,6 +94,10 @@ impl Default for State {
                         { "id": "90", "name": "Equipe", "permissions": moderator, "color": 0xE06C75, "position": 2 },
                         { "id": "91", "name": "Membros", "permissions": everyone, "color": 0x61AFEF, "position": 1 },
                     ],
+                    "emojis": [
+                        { "id": "9", "name": "fluxer", "animated": false },
+                        { "id": "10", "name": "bolo", "animated": false },
+                    ],
                     "members": [
                         { "user": { "id": "1", "username": "marina", "global_name": "Marina", "avatar": "ava-marina" }, "roles": ["90"] },
                         { "user": { "id": "2", "username": "bia", "global_name": "Bia", "avatar": "ava-bia" }, "roles": ["91"] },
