@@ -382,6 +382,50 @@ fn runs(s: &State, message: &Message, runs: &[Run], k: &Kit) -> El {
         run.kind == RunKind::Emoji || (run.kind == RunKind::Plain && run.text.trim().is_empty())
     });
     let size = if only_emojis { 28.0 } else { 20.0 };
+    let lines = split_run_lines(runs);
+    if lines.len() == 1 {
+        return emoji_line(s, message, &lines[0], size, revealed, 0, k);
+    }
+    let mut rendered = Vec::with_capacity(lines.len());
+    let mut offset = 0;
+    for line in &lines {
+        rendered.push(emoji_line(s, message, line, size, revealed, offset, k));
+        offset += line.len();
+    }
+    col().w_full().gap(2.0).children(rendered)
+}
+
+fn split_run_lines(runs: &[Run]) -> Vec<Vec<Run>> {
+    let mut lines = vec![Vec::new()];
+    for run in runs {
+        if run.kind == RunKind::Plain && run.text.contains('\n') {
+            for (i, part) in run.text.split('\n').enumerate() {
+                if i > 0 {
+                    lines.push(Vec::new());
+                }
+                if !part.is_empty() {
+                    lines.last_mut().unwrap().push(Run {
+                        text: part.to_owned(),
+                        ..run.clone()
+                    });
+                }
+            }
+        } else {
+            lines.last_mut().unwrap().push(run.clone());
+        }
+    }
+    lines
+}
+
+fn emoji_line(
+    s: &State,
+    message: &Message,
+    runs: &[Run],
+    size: f32,
+    revealed: bool,
+    offset: usize,
+    k: &Kit,
+) -> El {
     let mut parts = Vec::new();
     let mut start = 0;
     for (idx, run) in runs.iter().enumerate() {
@@ -401,7 +445,12 @@ fn runs(s: &State, message: &Message, runs: &[Run], k: &Kit) -> El {
             if let Some(image) = avatars::emoji(s, &run.target, size) {
                 parts.push(
                     row()
-                        .key(format!("emoji-{}-{}-{idx}", message.id, run.target))
+                        .key(format!(
+                            "emoji-{}-{}-{}",
+                            message.id,
+                            run.target,
+                            offset + idx
+                        ))
                         .role("img")
                         .label(run.text.clone())
                         .items_center()
