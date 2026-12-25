@@ -36,14 +36,14 @@ fn an_image_without_an_answer_is_dropped_when_it_leaves_the_screen() {
     let mut s = State::new();
     let message = sample(&mut s);
     s.pictures.all.insert("loading".into(), Picture::Loading);
-    s.pictures.trim(&[&message.files[0]]);
+    s.pictures.trim(&[message.files[0].id.clone()]);
     assert!(!s.pictures.all.contains_key("loading"));
     assert!(s.pictures.all.contains_key("failed"));
 
     for i in 0..MAX_COUNT {
         s.pictures.all.insert(i.to_string(), Picture::Failed);
     }
-    s.pictures.trim(&[&message.files[0]]);
+    s.pictures.trim(&[message.files[0].id.clone()]);
     assert_eq!(s.pictures.all.keys().collect::<Vec<_>>(), ["ready"]);
 }
 

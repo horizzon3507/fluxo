@@ -385,6 +385,10 @@ pub fn spec() -> AppSpec<State> {
                 s.chat = Some(sample_chat(chat::samples()));
                 compose::sample(s);
             }),
+            ("chat-rich", |s| {
+                in_channel(s);
+                crate::embeds::sample_scene(s);
+            }),
             ("chat-attaching", |s| {
                 in_channel(s);
                 s.chat = Some(sample_chat(chat::samples()));

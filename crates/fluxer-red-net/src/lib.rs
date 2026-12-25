@@ -15,9 +15,9 @@ mod write;
 pub use account::User;
 pub use files::Attachment;
 pub use fluxer_red_core::{
-    Block, BlockKind, Channel, Community, CoreError, CustomStatus, Directory, File, Focus,
-    MemberRow, Members, Message, Notice, Own, Page, Person, Reaction, Reply, Rules, Run, RunKind,
-    ServerEmoji, Volume,
+    Block, BlockKind, Channel, Community, CoreError, CustomStatus, Directory, Embed, EmbedField,
+    EmbedMedia, File, Focus, MemberRow, Members, Message, Notice, Own, Page, Person, Reaction,
+    Reply, Rules, Run, RunKind, ServerEmoji, Sticker, Volume,
 };
 pub use gateway::{End, News, Pace, Watch};
 pub use handoff::{Handoff, HandoffStatus};

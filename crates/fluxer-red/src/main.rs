@@ -5,6 +5,7 @@ mod app;
 mod avatars;
 mod chat;
 mod compose;
+mod embeds;
 mod home;
 mod login;
 mod message;

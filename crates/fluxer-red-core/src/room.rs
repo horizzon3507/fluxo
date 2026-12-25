@@ -36,6 +36,70 @@ pub struct Message {
     /// The people it names. System messages are about the first.
     pub people: Vec<Person>,
     pub reactions: Vec<Reaction>,
+    #[serde(default)]
+    pub embeds: Vec<Embed>,
+    #[serde(default)]
+    pub stickers: Vec<Sticker>,
+}
+
+/// A card attached to a message, as a link preview or a bot message.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize)]
+pub struct Embed {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub url: String,
+    /// `0xRRGGBB`, or 0 for none.
+    #[serde(default)]
+    pub color: u64,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub author_url: String,
+    #[serde(default)]
+    pub footer: String,
+    /// ISO 8601, or empty.
+    #[serde(default)]
+    pub timestamp: String,
+    #[serde(default)]
+    pub image: Option<EmbedMedia>,
+    #[serde(default)]
+    pub thumbnail: Option<EmbedMedia>,
+    #[serde(default)]
+    pub fields: Vec<EmbedField>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize)]
+pub struct EmbedMedia {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub width: u64,
+    #[serde(default)]
+    pub height: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize)]
+pub struct EmbedField {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub value: String,
+    #[serde(default)]
+    pub inline: bool,
+}
+
+/// A sticker sent with a message.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize)]
+pub struct Sticker {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// 1 = PNG, 2 = APNG, 3 = Lottie, 4 = GIF.
+    #[serde(default)]
+    pub format: u64,
 }
 
 /// An emoji people put on a message.
@@ -134,6 +198,7 @@ pub enum RunKind {
     Channel,
     Emoji,
     Everyone,
+    Time,
 }
 
 impl Room {
@@ -197,7 +262,7 @@ mod tests {
     #[test]
     fn every_kind_of_text_comes_through() {
         let mut room = Room::new("7", "1").unwrap();
-        let content = "# t\n-# p\n> q\n- i\na <@1> <@&1> <#1> <:e:1> @here https://a.b\n```x```";
+        let content = "# t\n-# p\n> q\n- i\na <@1> <@&1> <#1> <:e:1> <t:1735135200:R> @here https://a.b\n```x```";
         room.put_newest(&format!("[{}]", message(1, content)), 50)
             .unwrap();
         let page = room.read().unwrap();
@@ -206,7 +271,13 @@ mod tests {
         let kinds: Vec<_> = page.messages[0].blocks.iter().map(|b| b.kind).collect();
         use BlockKind::*;
         assert_eq!(kinds, [Heading, Small, Quote, Item, Text, Code]);
-        assert_eq!(page.messages[0].blocks[4].runs.len(), 12);
+        assert_eq!(page.messages[0].blocks[4].runs.len(), 14);
+        assert!(
+            page.messages[0].blocks[4]
+                .runs
+                .iter()
+                .any(|r| r.kind == RunKind::Time && r.text == "R" && r.target == "1735135200")
+        );
     }
 
     #[test]

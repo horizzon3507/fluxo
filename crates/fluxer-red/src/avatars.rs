@@ -220,6 +220,11 @@ impl State {
                         }
                     }
                 }
+                for sticker in &message.stickers {
+                    if let Some(asset) = crate::embeds::sticker_asset(sticker) {
+                        push(asset);
+                    }
+                }
             }
         }
         for person in self.desk.reactors_people() {

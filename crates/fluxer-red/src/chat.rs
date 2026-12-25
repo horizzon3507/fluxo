@@ -454,6 +454,8 @@ pub fn sample(id: &str, words: &str) -> Message {
         files: vec![],
         people: vec![],
         reactions: vec![],
+        embeds: vec![],
+        stickers: vec![],
     }
 }
 

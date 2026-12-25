@@ -68,3 +68,8 @@ test "deep or broken text ends" {
     assert parse_markdown(deep).len() == 1
     assert plain_text(parse_markdown("**a**\n||b|| <@1> <#2>"), [Person { id: "1", name: "Bia", avatar: "" }]) == "a ▒▒▒ @Bia #…"
 }
+
+test "formatted timestamps" {
+    assert sketch("<t:1735135200> <t:1735135200:R> <t:-60:t> <t:abc> <t:1:Z>") == "text0[f/0:time>1735135200  /0 R/0:time>1735135200  /0 t/0:time>-60  <t:abc> <t:1:Z>/0 ]"
+    assert plain_text(parse_markdown("em <t:1735135200:R>"), []) == "em data"
+}

@@ -106,7 +106,7 @@ pub fn plain_text(blocks: Vec<Block>, people: Vec<Person>) -> str {
     for block in blocks {
         if out != "" { out.push(" ") }
         for run in block.runs {
-            if run.style & SPOILER != 0 { out.push("▒▒▒") } else if run.text != "" { out.push(run.text) } else {
+            if run.style & SPOILER != 0 { out.push("▒▒▒") } else if run.kind == "time" { out.push("data") } else if run.text != "" { out.push(run.text) } else {
                 // Only a mention has no text.
                 let name = "…"
                 for one in people {
@@ -370,7 +370,7 @@ priv fn special(kind: str, move text: str, move target: str, end: u64) -> Option
     .Some(Special { run: move run, label: 0, label_end: 0, end: end })
 }
 
-/// `<@1>`, `<@!1>`, `<@&1>`, `<#1>`, `<:name:1>`, `<a:name:1>` and `<https://…>`.
+/// `<@1>`, `<@!1>`, `<@&1>`, `<#1>`, `<t:1>`, `<t:1:R>`, `<:name:1>`, `<a:name:1>` and `<https://…>`.
 priv fn read_angle(source: str, at: u64, to: u64) -> Option<Special> {
     let close = find_text(source, ">", at, to) ?? return .None
     let inside = source[at + 1..close]
@@ -386,6 +386,18 @@ priv fn read_angle(source: str, at: u64, to: u64) -> Option<Special> {
     }
     if inside.starts_with("#") && is_id(inside[1..inside.len()]) {
         return special("channel", "", move inside[1..inside.len()].clone(), end)
+    }
+    if inside.starts_with("t:") {
+        let rest = inside[2..inside.len()]
+        if find_text(rest, ":", 0, rest.len()) is Some(colon) {
+            let secs = rest[0..colon]
+            let style = rest[colon + 1..rest.len()]
+            if is_unix(secs) && is_time_style(style) {
+                return special("time", move style.clone(), move secs.clone(), end)
+            }
+        } else if is_unix(rest) {
+            return special("time", "f", move rest.clone(), end)
+        }
     }
     // The brackets already say where the address ends.
     if is_address(source, at + 1, close) && !has_space(inside) {
@@ -505,6 +517,18 @@ priv fn is_id(text: str) -> bool {
         if !is_digit(text.byte(i)) { return false }
     }
     text != ""
+}
+
+priv fn is_unix(text: str) -> bool {
+    let start: u64 = if text.starts_with("-") { 1 } else { 0 }
+    if text.len() <= start || text.len() - start > 15 { return false }
+    is_id(text[start..text.len()])
+}
+
+priv fn is_time_style(text: str) -> bool {
+    if text.len() != 1 { return false }
+    let c = text.byte(0)
+    c == 't' || c == 'T' || c == 'd' || c == 'D' || c == 'f' || c == 'F' || c == 'R'
 }
 
 /// The name of an emoji or of a code block's language.
