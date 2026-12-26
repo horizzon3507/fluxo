@@ -2,6 +2,7 @@
 
 mod alerts;
 mod app;
+mod autocomplete;
 mod avatars;
 mod chat;
 mod compose;
@@ -11,6 +12,7 @@ mod login;
 mod message;
 mod people;
 mod pictures;
+mod pins;
 mod prefs;
 mod service;
 mod session;

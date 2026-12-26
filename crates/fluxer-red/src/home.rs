@@ -130,8 +130,15 @@ pub fn view(
     let narrow = s.home.page_width(cx.window_width(), s.people.pane.width()) < PAGE_MIN;
     let listed = channel.is_some_and(|c| people::has_list(c, community.is_some()));
     let mut toolbar = Toolbar::new().title(title);
-    if listed {
-        toolbar = toolbar.trailing(people::button(s, narrow, k));
+    if channel.is_some() {
+        let mut trailing = row()
+            .items_center()
+            .gap(4.0)
+            .child(crate::pins::button(s, k));
+        if listed {
+            trailing = trailing.child(people::button(s, narrow, k));
+        }
+        toolbar = toolbar.trailing(trailing);
     }
     if let Some(channel) = channel.filter(|_| s.own.is_some()) {
         let place = community.map_or("", |c| &c.id);

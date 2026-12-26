@@ -188,6 +188,34 @@ impl Instance {
         self.http
             .empty(Method::POST, &url, Some(token), Some(&body))
     }
+
+    /// Reads the pinned messages of a channel, newest first.
+    pub fn pins(&self, token: &Secret, channel: &str) -> Result<Vec<crate::Message>, NetError> {
+        let url = self.url(&format!("/channels/{channel}/pins"));
+        let raw = self.http.text(Method::GET, &url, Some(token))?;
+        let mut room = fluxer_red_core::Room::new(channel, "")
+            .map_err(|error| NetError::BadAnswer(error.to_string()))?;
+        room.put_newest(&raw, 100)
+            .map_err(|error| NetError::BadAnswer(error.to_string()))?;
+        let mut messages = room
+            .read()
+            .map_err(|error| NetError::BadAnswer(error.to_string()))?
+            .messages;
+        messages.reverse();
+        Ok(messages)
+    }
+
+    /// Pins a message in a channel.
+    pub fn pin(&self, token: &Secret, channel: &str, id: &str) -> Result<(), NetError> {
+        let url = self.url(&format!("/channels/{channel}/pins/{id}"));
+        self.http.empty(Method::PUT, &url, Some(token), None)
+    }
+
+    /// Unpins a message in a channel.
+    pub fn unpin(&self, token: &Secret, channel: &str, id: &str) -> Result<(), NetError> {
+        let url = self.url(&format!("/channels/{channel}/pins/{id}"));
+        self.http.empty(Method::DELETE, &url, Some(token), None)
+    }
 }
 
 #[derive(Deserialize)]

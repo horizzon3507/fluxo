@@ -201,9 +201,18 @@ impl Compose {
 }
 
 impl State {
-    fn compose(&mut self) -> Option<&mut Compose> {
+    pub fn compose(&mut self) -> Option<&mut Compose> {
         let channel = &self.chat.as_ref()?.channel;
         self.desk.channels.get_mut(channel)
+    }
+
+    pub fn compose_ref(&self) -> Option<&Compose> {
+        let channel = &self.chat.as_ref()?.channel;
+        self.desk.channels.get(channel)
+    }
+
+    pub fn close_menu(&mut self) {
+        self.desk.menu = None;
     }
 
     /// The ID of the account.
@@ -214,7 +223,7 @@ impl State {
         }
     }
 
-    fn open_channel(&self) -> Option<&fluxer_red_net::Channel> {
+    pub fn open_channel(&self) -> Option<&fluxer_red_net::Channel> {
         let id = &self.chat.as_ref()?.channel;
         let dir = self.directory()?;
         dir.communities
@@ -242,7 +251,7 @@ impl State {
         self.is_mine(message) || (message::is_normal(message) && self.can_moderate())
     }
 
-    fn message(&self, id: &str) -> Option<&Message> {
+    pub fn message(&self, id: &str) -> Option<&Message> {
         let page = self.chat.as_ref()?.page()?;
         page.messages.iter().find(|m| m.id == id)
     }
@@ -722,6 +731,7 @@ pub fn view(s: &State, chat: &Chat, name: &str, k: &Kit) -> Option<El> {
         "Enviar"
     };
     out = out.children(attach::view(compose, s.desk.over, k));
+    out = out.children(crate::autocomplete::view(s, k));
     let ready = compose.is_ready();
     let field = TextArea::new(&compose.text)
         .label(format!("Mensagem para {name}"))
@@ -731,15 +741,20 @@ pub fn view(s: &State, chat: &Chat, name: &str, k: &Kit) -> Option<El> {
         .on_edit_opt(|s: &mut State| s.compose().map(|c| &mut c.text))
         .on_input_paste(|s: &mut State, content, _| s.paste(content))
         .on_submit(|s: &mut State, tx: &mut Tx| s.submit(tx))
-        .on_key_preview(|s: &mut State, key: &KeyEvent, tx: &mut Tx| match key.key {
-            Key::Escape => s.step_back(),
-            Key::Up => {
-                let empty = s
-                    .compose()
-                    .is_some_and(|c| c.text.text.is_empty() && c.edit.is_none());
-                empty && s.edit_last(tx)
+        .on_key_preview(|s: &mut State, key: &KeyEvent, tx: &mut Tx| {
+            if s.on_autocomplete_key(key) {
+                return true;
             }
-            _ => false,
+            match key.key {
+                Key::Escape => s.step_back(),
+                Key::Up => {
+                    let empty = s
+                        .compose()
+                        .is_some_and(|c| c.text.text.is_empty() && c.edit.is_none());
+                    empty && s.edit_last(tx)
+                }
+                _ => false,
+            }
         })
         .build(k)
         .key(FIELD);
@@ -960,6 +975,19 @@ pub fn overlays(s: &State, k: &Kit, layer: &mut Vec<El>) {
                 s.desk.menu = None;
             },
         ));
+        if s.can_manage_pins() {
+            let pinned_id = id();
+            let label = if s.pins.is_pinned(&message.id) {
+                "Desafixar"
+            } else {
+                "Fixar"
+            };
+            menu = menu.item(
+                MenuItem::new(label)
+                    .key("pin")
+                    .on_select(move |s: &mut State| s.toggle_pin(&pinned_id)),
+            );
+        }
         if s.is_mine(message) {
             let edited = id();
             menu = menu.item(

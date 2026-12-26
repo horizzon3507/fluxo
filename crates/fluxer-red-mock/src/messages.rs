@@ -20,6 +20,8 @@ pub(crate) struct State {
     channels: HashMap<String, Vec<Value>>,
     /// Reacting user IDs keyed by `(channel, message_id, emoji_key)`.
     reactors: HashMap<(String, String, String), Vec<String>>,
+    /// Pinned message IDs per channel, newest pinned first.
+    pins: HashMap<String, Vec<String>>,
     made: u64,
     /// How many times pages were asked for.
     reads: usize,
@@ -45,6 +47,13 @@ impl State {
             state.add("102", author, &text);
         }
         state.add("102", &caio, SAMPLE);
+        let pinned_id = state.channels["102"][117]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if !pinned_id.is_empty() {
+            state.pins.insert("102".into(), vec![pinned_id]);
+        }
         let last = state.channels["102"][117].clone();
         let mut reply = state.draft("102", &bia, "Ficou *ótimo* 🎉");
         reply["type"] = json!(19);
@@ -490,6 +499,53 @@ pub(crate) fn api(
                 return (404, json!({ "code": "UNKNOWN_MESSAGE" }));
             }
             delete(state, channel, id);
+            (204, Value::Null)
+        }
+        _ => crate::not_found(),
+    }
+}
+
+pub(crate) fn pins_api(
+    method: &Method,
+    channel: &str,
+    rest: &[&str],
+    state: &mut crate::State,
+) -> (u16, Value) {
+    match (method, rest) {
+        (Method::Get, []) => {
+            let ids = state
+                .messages
+                .pins
+                .get(channel)
+                .cloned()
+                .unwrap_or_default();
+            let list = state.messages.channels.get(channel);
+            let pinned: Vec<Value> = ids
+                .iter()
+                .filter_map(|id| list.and_then(|msgs| msgs.iter().find(|m| m["id"] == *id)))
+                .cloned()
+                .collect();
+            (200, Value::Array(pinned))
+        }
+        (Method::Put, [id]) => {
+            let exists = state
+                .messages
+                .channels
+                .get(channel)
+                .is_some_and(|list| list.iter().any(|m| m["id"] == *id));
+            if !exists {
+                return (404, json!({ "code": "UNKNOWN_MESSAGE" }));
+            }
+            let entry = state.messages.pins.entry(channel.into()).or_default();
+            if !entry.iter().any(|existing| existing == id) {
+                entry.insert(0, (*id).to_owned());
+            }
+            (204, Value::Null)
+        }
+        (Method::Delete, [id]) => {
+            if let Some(entry) = state.messages.pins.get_mut(channel) {
+                entry.retain(|existing| existing != id);
+            }
             (204, Value::Null)
         }
         _ => crate::not_found(),
