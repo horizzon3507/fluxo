@@ -68,7 +68,9 @@ fn page_button(k: &Kit, label: &'static str, page: u32) -> El {
 
 pub fn result_row(k: &Kit, hit: &SearchHit, jump: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     let m = &hit.message;
-    let preview = if m.source.is_empty() {
+    let preview = if m.source.contains("||") {
+        "[spoiler]"
+    } else if m.source.is_empty() {
         "[anexo]"
     } else {
         &m.source
