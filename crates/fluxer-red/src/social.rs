@@ -297,6 +297,8 @@ impl State {
                 self.social.invite = None;
                 if let Some(guild_id) = accepted.guild_id {
                     self.try_open_joined(guild_id, accepted.channel_id, tx);
+                } else if let Some(channel_id) = accepted.channel_id {
+                    self.on_direct_opened(requester, Ok(channel_id), tx);
                 }
             }
             Err(NetError::Api { status: 404, .. }) => {
@@ -1063,5 +1065,65 @@ mod tests {
         rt.frame(1.0 / 60.0);
         assert!(rt.state.social.share.is_none());
         assert!(!rt.state.social.friends_open);
+    }
+
+    #[test]
+    fn friends_page_hides_chat_and_go_to_channel_closes_friends() {
+        let mut rt = scene("signed-in");
+        rt.update(|s, tx| {
+            s.go_to_channel("200", tx);
+            s.set_focused(true);
+        });
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, "friends-row");
+        assert!(rt.state.social.friends_open);
+        assert!(!rt.state.sees("200"));
+
+        rt.update(|s, tx| s.go_to_channel("200", tx));
+        rt.frame(1.0 / 60.0);
+        assert!(!rt.state.social.friends_open);
+    }
+
+    #[test]
+    fn edited_invite_input_uses_new_code_and_group_invite_opens_channel() {
+        let mut rt = scene("chat");
+        press(&mut rt, "join-invite");
+        rt.update(|s, _| {
+            if let Some(m) = &mut s.social.invite {
+                m.input = TextEdit::new("rust-br");
+                m.phase = InvitePhase::Ready(Box::new(InviteInfo {
+                    code: "rust-br".into(),
+                    guild_id: "30".into(),
+                    guild_name: "Rust Brasil".into(),
+                    guild_icon: None,
+                    channel_name: None,
+                    member_count: None,
+                    online_count: None,
+                }));
+                m.input = TextEdit::new("https://fluxer.com/invite/novo-convite");
+            }
+            s.join_invite();
+        });
+        assert_eq!(
+            rt.state.social.invite.as_ref().map(|m| &m.phase),
+            Some(&InvitePhase::Joining("novo-convite".into()))
+        );
+
+        rt.update(|s, tx| {
+            s.on_invite_joined(
+                "1",
+                Ok(InviteAccepted {
+                    code: "novo-convite".into(),
+                    guild_id: None,
+                    channel_id: Some("200".into()),
+                }),
+                tx,
+            );
+        });
+        assert!(rt.state.social.invite.is_none());
+        assert_eq!(
+            rt.state.chat.as_ref().map(|c| c.channel.as_str()),
+            Some("200")
+        );
     }
 }
