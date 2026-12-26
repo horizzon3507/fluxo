@@ -54,8 +54,8 @@ pub struct Desk {
 }
 
 #[derive(Default)]
-struct Compose {
-    text: TextEdit,
+pub struct Compose {
+    pub text: TextEdit,
     files: Vec<Attachment>,
     /// Groups of files still being read. The message waits for them.
     reading: usize,

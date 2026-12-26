@@ -115,7 +115,7 @@ pub fn active_trigger(input: &str, cursor: usize) -> Option<Trigger> {
 /// Computes matching candidates for the active trigger in the open channel.
 pub fn candidates(s: &State) -> Option<(Trigger, Vec<Candidate>)> {
     let compose = s.compose_ref()?;
-    let cursor = compose.text.cursor.min(compose.text.text.len());
+    let cursor = compose.text.focus.min(compose.text.text.len());
     let trigger = active_trigger(&compose.text.text, cursor)?;
     if s.autocomplete.dismissed == Some(trigger.start) {
         return None;
@@ -213,7 +213,7 @@ impl State {
         let new_cursor = next.len();
         next.push_str(&text[trigger.end..]);
         compose.text.text = next;
-        compose.text.cursor = new_cursor;
+        compose.text.focus = new_cursor;
         compose.text.anchor = new_cursor;
         self.autocomplete.reset();
         true
@@ -310,8 +310,8 @@ pub fn sample_scene(s: &mut State) {
     s.chat = Some(crate::app::sample_chat(crate::chat::samples()));
     if let Some(compose) = s.compose() {
         compose.text.text = "Oi @b".into();
-        compose.text.cursor = compose.text.text.len();
-        compose.text.anchor = compose.text.cursor;
+        compose.text.focus = compose.text.text.len();
+        compose.text.anchor = compose.text.focus;
     }
 }
 
@@ -360,7 +360,7 @@ mod tests {
         {
             let c = state.compose().unwrap();
             c.text.text = "vai em #ger".into();
-            c.text.cursor = c.text.text.len();
+            c.text.focus = c.text.text.len();
         }
         assert!(state.on_autocomplete_key(&tab));
         assert_eq!(state.compose().unwrap().text.text, "vai em <#102> ");
@@ -369,7 +369,7 @@ mod tests {
         {
             let c = state.compose().unwrap();
             c.text.text = "boa :festa".into();
-            c.text.cursor = c.text.text.len();
+            c.text.focus = c.text.text.len();
         }
         assert!(state.on_autocomplete_key(&tab));
         assert_eq!(state.compose().unwrap().text.text, "boa 🎉 ");
