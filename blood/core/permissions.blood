@@ -24,6 +24,7 @@ pub const VIEW_CHANNEL: u64 = 1024
 pub const SEND_MESSAGES: u64 = 2048
 pub const MANAGE_MESSAGES: u64 = 8192
 pub const READ_MESSAGE_HISTORY: u64 = 65536
+pub const PIN_MESSAGES: u64 = 2251799813685248
 priv const ALL_PERMISSIONS: u64 = 18446744073709551615
 priv const ROLE_OVERWRITE: u64 = 0
 priv const MEMBER_OVERWRITE: u64 = 1
@@ -118,6 +119,7 @@ pub fn set_permissions(mut channels: Vec<Channel>, community: Community, me: str
         let perms = channel_permissions(community, channel, me, now)
         channel.can_write = (perms & SEND_MESSAGES) != 0
         channel.can_delete = (perms & MANAGE_MESSAGES) != 0 && mfa_ok
+        channel.can_pin = (perms & PIN_MESSAGES) != 0
         channel.overwrites = Vec.new()
     }
 }
@@ -127,6 +129,7 @@ pub fn set_direct_permissions(mut channels: Vec<Channel>) {
     for channel in mut channels {
         channel.can_write = true
         channel.can_delete = false
+        channel.can_pin = true
         channel.overwrites = Vec.new()
     }
 }

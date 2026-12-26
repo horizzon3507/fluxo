@@ -26,6 +26,7 @@ pub struct Message {
     /// When it was sent, as ISO 8601.
     pub time: str
     pub edited: bool
+    pub pinned: bool
     pub blocks: Vec<Block>
     /// What its author wrote, to edit.
     pub source: str
@@ -147,6 +148,7 @@ priv struct WireMessage {
     priv content: Option<str>
     priv timestamp: str
     priv edited_timestamp: Option<str>
+    priv pinned: Option<bool>
     priv nonce: Option<std.json.Value>
     priv mentions: Option<Vec<WireUser>>
     priv users: Option<Vec<WireUser>>
@@ -442,6 +444,7 @@ priv fn read_message(wire: WireMessage) -> Message {
         author: person(wire.author)
         time: wire.timestamp.clone()
         edited: wire.edited_timestamp is Some(_)
+        pinned: wire.pinned ?? false
         blocks: parse_markdown(wire.content ?? "")
         source: (wire.content ?? "").clone()
         reply: move reply

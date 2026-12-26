@@ -30,6 +30,7 @@ pub struct Channel {
     pub can_write: bool
     /// Whether the account can delete other people's messages here. Only a directory from `arranged` has this.
     pub can_delete: bool
+    pub can_pin: bool
 }
 
 @derive(std.Json)
@@ -123,6 +124,7 @@ pub fn put_channel(mut list: Vec<Channel>, wire: WireChannel) {
         overwrites: move overwrites
         can_write: false
         can_delete: false
+        can_pin: false
     }
     if at is Some(i) { list[i] = move channel } else { list.push(move channel) }
 }

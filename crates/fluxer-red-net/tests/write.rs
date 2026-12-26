@@ -217,3 +217,20 @@ fn writing_is_told_to_the_channel() {
     instance.typing(&token, "103").unwrap();
     assert_eq!(mock.typed(), 1);
 }
+
+#[test]
+fn pins_can_be_listed_added_and_removed() {
+    let (mock, instance, token) = open();
+    let initial = instance.pins(&token, "102").unwrap();
+    assert_eq!(initial.len(), 1);
+
+    let id = mock.say("103", "Fixar esta mensagem");
+    assert!(instance.pins(&token, "103").unwrap().is_empty());
+    instance.pin(&token, "103", &id).unwrap();
+    let pinned = instance.pins(&token, "103").unwrap();
+    assert_eq!(pinned.len(), 1);
+    assert_eq!(pinned[0].id, id);
+
+    instance.unpin(&token, "103", &id).unwrap();
+    assert!(instance.pins(&token, "103").unwrap().is_empty());
+}

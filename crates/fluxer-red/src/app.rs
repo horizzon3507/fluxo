@@ -36,6 +36,8 @@ pub struct State {
     pub alerts: Alerts,
     pub pictures: Pictures,
     pub avatars: Avatars,
+    pub pins: crate::pins::Pins,
+    pub autocomplete: crate::autocomplete::Autocomplete,
     pub zone: TimeZone,
     pub prefs: Store,
     pub settings: Settings,
@@ -59,6 +61,8 @@ impl State {
             alerts: Alerts::default(),
             pictures: Pictures::default(),
             avatars: Avatars::default(),
+            pins: crate::pins::Pins::default(),
+            autocomplete: crate::autocomplete::Autocomplete::default(),
             zone: TimeZone::system(),
             prefs: Store::loaded(),
             settings: Settings::default(),
@@ -129,6 +133,8 @@ impl State {
             self.avatars.forget();
             self.settings = Settings::default();
             self.own = None;
+            self.pins.clear();
+            self.autocomplete.reset();
         }
         for effect in effects {
             if let Effect::Open(page) = &effect {
@@ -186,6 +192,8 @@ impl State {
         // The messages of one channel must not fade out under the name of another.
         tx.instant();
         self.pictures.forget();
+        self.pins.clear();
+        self.autocomplete.reset();
         let Session::SignedIn { account, .. } = &self.session else {
             self.chat = None;
             if let Some(service) = &mut self.service {
@@ -325,6 +333,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         let mut layer = Vec::new();
         compose::overlays(s, &k, &mut layer);
         pictures::overlay(s, &k, cx, &mut layer);
+        crate::pins::overlay(s, &k, &mut layer);
         settings::overlay(s, &k, &mut layer);
         return rune_kit::root(page, layer);
     }
@@ -334,10 +343,11 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 fn on_key(s: &mut State, key: &KeyEvent, _: &mut Tx) -> bool {
     if settings::is_shortcut(key) && s.directory().is_some() {
         s.close_lightbox();
+        s.close_pins();
         s.open_settings();
         return true;
     }
-    if key.key == rune::Key::Escape && s.close_lightbox() {
+    if key.key == rune::Key::Escape && (s.close_lightbox() || s.close_pins()) {
         return true;
     }
     let hit = is_sidebar_toggle(key);
@@ -403,6 +413,14 @@ pub fn spec() -> AppSpec<State> {
             ("chat-lightbox", |s| {
                 in_channel(s);
                 pictures::sample_lightbox(s);
+            }),
+            ("chat-pins", |s| {
+                in_channel(s);
+                crate::pins::sample_scene(s);
+            }),
+            ("chat-autocomplete", |s| {
+                in_channel(s);
+                crate::autocomplete::sample_scene(s);
             }),
             ("chat-mine", |s| {
                 in_channel(s);
@@ -672,6 +690,7 @@ fn directory() -> Directory {
         mentions: 0,
         can_write: true,
         can_delete: false,
+        can_pin: false,
     };
     let direct = |id: &str, kind, people: &[(&str, &str, &str)]| Channel {
         people: people

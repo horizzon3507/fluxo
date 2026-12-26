@@ -499,6 +499,7 @@ pub fn sample(id: &str, words: &str) -> Message {
         author: person("2", "Bia"),
         time: "2026-12-20T12:00:00.000Z".into(),
         edited: false,
+        pinned: false,
         blocks: vec![block(BlockKind::Text, vec![run(words, 0)])],
         source: words.into(),
         reply: None,

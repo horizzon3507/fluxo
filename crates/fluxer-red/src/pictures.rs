@@ -213,6 +213,13 @@ impl State {
                 after,
                 people,
             } => self.on_reactors(&channel, &message, &emoji, after.as_deref(), people),
+            FileNews::Pins { channel, messages } => self.on_pins(channel, messages),
+            FileNews::PinChanged {
+                channel,
+                id,
+                pinned,
+                ok,
+            } => self.on_pin_changed(channel, id, pinned, ok),
         }
     }
 

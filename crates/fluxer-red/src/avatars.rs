@@ -673,6 +673,7 @@ mod tests {
                     mentions: 0,
                     can_write: true,
                     can_delete: false,
+                    can_pin: false,
                     people: vec![Person {
                         id: "2".into(),
                         name: "Bia".into(),

@@ -188,6 +188,46 @@ impl Instance {
         self.http
             .empty(Method::POST, &url, Some(token), Some(&body))
     }
+
+    /// Reads the pinned messages of a channel, newest first.
+    pub fn pins(&self, token: &Secret, channel: &str) -> Result<Vec<crate::Message>, NetError> {
+        let url = self.url(&format!("/channels/{channel}/messages/pins"));
+        let raw = self.http.text(Method::GET, &url, Some(token))?;
+        let body: serde_json::Value =
+            serde_json::from_str(&raw).map_err(|error| NetError::BadAnswer(error.to_string()))?;
+        let items = body
+            .get("items")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| NetError::BadAnswer("missing items array in pins response".into()))?;
+        let raw_messages: Vec<&serde_json::Value> = items
+            .iter()
+            .filter_map(|item| item.get("message"))
+            .collect();
+        let array_json = serde_json::to_string(&raw_messages)
+            .map_err(|error| NetError::BadAnswer(error.to_string()))?;
+        let mut room = fluxer_red_core::Room::new(channel, "")
+            .map_err(|error| NetError::BadAnswer(error.to_string()))?;
+        room.put_newest(&array_json, 100)
+            .map_err(|error| NetError::BadAnswer(error.to_string()))?;
+        let mut messages = room
+            .read()
+            .map_err(|error| NetError::BadAnswer(error.to_string()))?
+            .messages;
+        messages.reverse();
+        Ok(messages)
+    }
+
+    /// Pins a message in a channel.
+    pub fn pin(&self, token: &Secret, channel: &str, id: &str) -> Result<(), NetError> {
+        let url = self.url(&format!("/channels/{channel}/pins/{id}"));
+        self.http.empty(Method::PUT, &url, Some(token), None)
+    }
+
+    /// Unpins a message in a channel.
+    pub fn unpin(&self, token: &Secret, channel: &str, id: &str) -> Result<(), NetError> {
+        let url = self.url(&format!("/channels/{channel}/pins/{id}"));
+        self.http.empty(Method::DELETE, &url, Some(token), None)
+    }
 }
 
 #[derive(Deserialize)]

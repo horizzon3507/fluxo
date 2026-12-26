@@ -22,6 +22,7 @@ fn channel(id: &str, last: &str, seen: &str) -> Channel {
         mentions: 0,
         can_write: true,
         can_delete: false,
+        can_pin: false,
     }
 }
 

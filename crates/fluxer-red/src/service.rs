@@ -15,7 +15,7 @@ use std::{
 
 use fluxer_red_net::{
     Ask, Asset, Attachment, Change, Draft, Emoji, End, Focus, Handoff, HandoffStatus, Instance,
-    NetError, News, Notice, Pace, Person, RoomNews, Secret, Transfer, Watch,
+    Message, NetError, News, Notice, Pace, Person, RoomNews, Secret, Transfer, Watch,
 };
 use rune::{
     credentials::Credentials,
@@ -82,6 +82,18 @@ pub enum FileNews {
         emoji: Emoji,
         after: Option<String>,
         people: Result<Vec<Person>, NetError>,
+    },
+    /// Pinned messages of a channel, or `None` if loading failed.
+    Pins {
+        channel: String,
+        messages: Option<Vec<Message>>,
+    },
+    /// Result of pinning or unpinning a message.
+    PinChanged {
+        channel: String,
+        id: String,
+        pinned: bool,
+        ok: bool,
     },
 }
 
@@ -353,6 +365,35 @@ impl Service {
             if let Err(error) = told {
                 eprintln!("fluxer-red: can't say that the account is writing: {error}");
             }
+        });
+    }
+
+    pub fn pins(&self, token: Secret, channel: String) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("pins", move || {
+            let messages = work.file(|instance| instance.pins(&token, &channel));
+            files(FileNews::Pins { channel, messages });
+        });
+    }
+
+    pub fn set_pin(&self, token: Secret, channel: String, id: String, pin: bool) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("set-pin", move || {
+            let ok = work
+                .file(|instance| {
+                    if pin {
+                        instance.pin(&token, &channel, &id)
+                    } else {
+                        instance.unpin(&token, &channel, &id)
+                    }
+                })
+                .is_some();
+            files(FileNews::PinChanged {
+                channel,
+                id,
+                pinned: pin,
+                ok,
+            });
         });
     }
 

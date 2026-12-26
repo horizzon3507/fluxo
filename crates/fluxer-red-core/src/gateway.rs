@@ -93,6 +93,9 @@ pub struct Channel {
     /// Whether the account can delete other people's messages here.
     #[serde(default)]
     pub can_delete: bool,
+    /// Whether the account can pin or unpin messages here.
+    #[serde(default)]
+    pub can_pin: bool,
 }
 
 /// A new message to tell the account about.
