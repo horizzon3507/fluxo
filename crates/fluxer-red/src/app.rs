@@ -18,8 +18,10 @@ use crate::{
     login,
     people::{self, People},
     pictures::{self, Pictures},
+    prefs::{Density, FontSize, Store},
     service::{Service, Write},
     session::{Account, Answer, Effect, Event, Link, Problem, Session},
+    settings::{self, Settings, Tab},
 };
 
 pub struct State {
@@ -35,6 +37,8 @@ pub struct State {
     pub pictures: Pictures,
     pub avatars: Avatars,
     pub zone: TimeZone,
+    pub prefs: Store,
+    pub settings: Settings,
     pub copied: CopyButtonState,
     seq: Seq,
     /// Not there in tests and headless runs, which never use the network.
@@ -54,6 +58,8 @@ impl State {
             pictures: Pictures::default(),
             avatars: Avatars::default(),
             zone: TimeZone::system(),
+            prefs: Store::loaded(),
+            settings: Settings::default(),
             copied: CopyButtonState::new(),
             seq: Seq::new(),
             service: None,
@@ -106,6 +112,7 @@ impl State {
             self.people.forget();
             self.alerts.forget();
             self.avatars.forget();
+            self.settings = Settings::default();
         }
         for effect in effects {
             if let Effect::Open(page) = &effect {
@@ -268,7 +275,8 @@ impl State {
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.press_on_return();
-    let k = Kit::neutral(cx.system_dark());
+    let prefs = s.prefs.now;
+    let k = Kit::neutral(prefs.theme.is_dark(cx.system_dark())).with_text_scale(prefs.font.scale());
     if let Session::SignedIn { account, link, .. } = &s.session
         && let Link::Live(directory) | Link::Lost(directory) = link
     {
@@ -276,12 +284,17 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         let page = home::view(s, account, directory, online, &k, cx);
         let mut layer = Vec::new();
         compose::overlays(s, &k, &mut layer);
+        settings::overlay(s, &k, &mut layer);
         return rune_kit::root(page, layer);
     }
     login::view(s, &k)
 }
 
 fn on_key(s: &mut State, key: &KeyEvent, _: &mut Tx) -> bool {
+    if settings::is_shortcut(key) && s.directory().is_some() {
+        s.open_settings();
+        return true;
+    }
     let hit = is_sidebar_toggle(key);
     if hit {
         s.home.toggle_list();
@@ -420,6 +433,26 @@ pub fn spec() -> AppSpec<State> {
                 signed_in(s, "Marina", true, Link::Live(places));
                 s.home.open(Some("10".into()), "102".into());
                 s.chat = Some(sample_chat(chat::samples()));
+            }),
+            ("settings", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                s.settings.open = Some(Tab::Look);
+            }),
+            ("settings-notices", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                s.settings.open = Some(Tab::Notices);
+            }),
+            ("chat-compact", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                s.prefs.change(|p| p.density = Density::Compact);
+            }),
+            ("chat-large-font", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                s.prefs.change(|p| p.font = FontSize::Huge);
             }),
             ("chat-loading", |s| {
                 in_channel(s);

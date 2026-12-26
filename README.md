@@ -2,6 +2,8 @@
 
 Um cliente multiplataforma para o [Fluxer](https://fluxer.com), não oficial. Em desenvolvimento: por enquanto ele entra na sua conta e mostra as comunidades, os canais e as mensagens, que chegam ao vivo. Dá para escrever, ver imagens e mandar arquivos, e ele avisa do que você não leu. Também mostra reações, quem está digitando e quem está no canal.
 
+Nas configurações (`⌘,` ou `Ctrl+,`) dá para mudar o tema, o tamanho da fonte, o espaço entre as mensagens e as notificações. As escolhas ficam no arquivo `settings.json`, na pasta de configurações do seu usuário.
+
 | Pasta | O que tem |
 |---|---|
 | `blood/core` | O núcleo, em [Blood](https://github.com/anomalyco/blood) |

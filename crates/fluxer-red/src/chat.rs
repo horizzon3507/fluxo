@@ -10,7 +10,7 @@ use jiff::Timestamp;
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, machine::Attempt, memo, row, text};
 use rune_kit::{Button, ButtonVariant, Kit};
 
-use crate::{alerts::compare, app::State, compose, login, message};
+use crate::{alerts::compare, app::State, compose, login, message, prefs::Density};
 
 /// How close to the first message the next page starts to load.
 const NEAR: usize = 8;
@@ -254,6 +254,10 @@ pub fn view(s: &State, chat: &Chat, name: String, k: &Kit) -> El {
     let field = compose::view(s, chat, &name, k);
     let (id, channel) = (chat.channel.clone(), chat.channel.clone());
     let count = page.messages.len();
+    let shortest = match s.prefs.now.density {
+        Density::Cozy => 24.0,
+        Density::Compact => 20.0,
+    } * k.text_scale().min(1.0);
     // The first row says what comes before the first message. The ones on their way are at the end.
     let list = col()
         .key("messages")
@@ -265,7 +269,7 @@ pub fn view(s: &State, chat: &Chat, name: String, k: &Kit) -> El {
         .virtual_rows(
             count + 1 + s.desk.waiting(&chat.channel),
             // The shortest a row gets. A higher guess would build too few of them.
-            24.0,
+            shortest,
             move |s: &State, i| match messages(s).get(i.wrapping_sub(1)) {
                 Some(message) => message.id.as_str().into(),
                 None if i > count => match s.desk.waiting_id(&id, i - count - 1) {
@@ -366,7 +370,7 @@ fn messages(s: &State) -> &[Message] {
 fn top(s: &State, name: &str, k: &Kit) -> El {
     let more = s.chat.as_ref().and_then(Chat::page).is_some_and(|p| p.more);
     let failed = s.chat.as_ref().is_some_and(|c| c.older == Older::Failed);
-    memo("top", (name, more, failed), || {
+    memo("top", (name, more, failed, s.prefs.now), || {
         let place = col()
             .w_full()
             .items_center()

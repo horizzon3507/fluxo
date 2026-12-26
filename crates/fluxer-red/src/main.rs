@@ -10,8 +10,10 @@ mod login;
 mod message;
 mod people;
 mod pictures;
+mod prefs;
 mod service;
 mod session;
+mod settings;
 
 use std::{sync::Arc, time::Duration};
 
@@ -20,7 +22,7 @@ use rune_notify::{Click, Identity};
 #[cfg(windows)]
 use rune_update::win_install::ProductSpec;
 
-use crate::{service::Service, session::Event};
+use crate::{prefs::Store, service::Service, session::Event};
 
 const APP_ID: &str = "io.github.horizzon3507.fluxer-red";
 const INSTANCE: &str = "https://fluxer.com";
@@ -44,7 +46,13 @@ fn main() {
         || None,
     );
     rune::prewarm_gpu();
-    let app = rune::App::new(app::spec()).app_id(APP_ID);
+    // Headless runs take flags, and always draw with the defaults.
+    if !std::env::args().skip(1).any(|arg| arg.starts_with("--")) {
+        Store::load();
+    }
+    let app = rune::App::new(app::spec())
+        .app_id(APP_ID)
+        .color_scheme(Store::loaded().now.theme.scheme());
     let handle = app.handle();
     let focus = handle.clone();
     // Headless runs skip `on_ready`, so they never reach the network or the keychain.

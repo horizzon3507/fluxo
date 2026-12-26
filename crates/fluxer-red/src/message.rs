@@ -11,7 +11,7 @@ use jiff::{Timestamp, ZonedDateTime, civil::Date, tz::TimeZone};
 use rune::{El, Link, Span, Tx, col, el, memo, rich, row, text};
 use rune_kit::Kit;
 
-use crate::{app::State, avatars, chat::find_channel, compose, home, pictures};
+use crate::{app::State, avatars, chat::find_channel, compose, home, pictures, prefs::Density};
 
 #[cfg(test)]
 std::thread_local! {
@@ -67,6 +67,7 @@ fn row_version(
     clock: &str,
 ) -> u64 {
     let mut h = DefaultHasher::new();
+    s.prefs.now.hash(&mut h);
     message.hash(&mut h);
     goes_on.hash(&mut h);
     day_label.hash(&mut h);
@@ -131,7 +132,14 @@ fn build(
         );
     }
 
-    let mut words = col().grow(1.0).min_w(0.0).gap(4.0);
+    // The room between messages, and between the parts of one.
+    let (above, inside) = match (s.prefs.now.density, goes_on) {
+        (Density::Cozy, false) => (14.0, 4.0),
+        (Density::Cozy, true) => (4.0, 4.0),
+        (Density::Compact, false) => (6.0, 1.0),
+        (Density::Compact, true) => (0.0, 1.0),
+    };
+    let mut words = col().grow(1.0).min_w(0.0).gap(inside);
     if let Some(reply) = &message.reply {
         words = words.child(answered(reply, k));
     }
@@ -189,7 +197,7 @@ fn build(
             .w_full()
             .gap(12.0)
             .px(16.0)
-            .pt(if goes_on { 4.0 } else { 14.0 })
+            .pt(above)
             .hover_group()
             .child(side)
             .child(words)
@@ -252,8 +260,8 @@ fn block(s: &State, message: &Message, block: &Block, k: &Kit) -> El {
         BlockKind::Heading => {
             let size = [22.0, 18.0, 16.0][(block.level.clamp(1, 3) - 1) as usize];
             let mut font = k.ty.body_medium;
-            font.size = size;
-            words.font(font.lh(size * 1.35)).role("heading")
+            font.size = size * k.text_scale();
+            words.font(font.lh(font.size * 1.35)).role("heading")
         }
         BlockKind::Small => words.font(k.ty.small).color(k.c.text_muted),
         BlockKind::Quote => row()

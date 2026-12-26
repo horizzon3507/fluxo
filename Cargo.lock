@@ -241,6 +241,7 @@ dependencies = [
  "rune-kit",
  "rune-notify",
  "rune-update",
+ "serde",
  "serde_json",
  "winresource",
 ]

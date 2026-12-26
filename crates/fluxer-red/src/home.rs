@@ -21,6 +21,7 @@ use crate::{
     app::State,
     avatars, chat, login, people,
     session::{Account, Event},
+    settings,
 };
 
 /// A list that opened under a resting pointer would close with the press meant to open it.
@@ -163,6 +164,7 @@ pub fn view(
 
 fn rail(s: &State, directory: &Directory, open: Option<&Community>, k: &Kit) -> El {
     let mut h = DefaultHasher::new();
+    s.prefs.now.hash(&mut h);
     open.map(|c| c.id.as_str()).hash(&mut h);
     s.unread(&directory.direct).hash(&mut h);
     for c in &directory.communities {
@@ -312,6 +314,7 @@ fn channels(
 ) -> El {
     let list = community.map_or(&directory.direct, |c| &c.channels);
     let mut h = DefaultHasher::new();
+    s.prefs.now.hash(&mut h);
     community.map(|c| (&c.id, &c.name)).hash(&mut h);
     open.map(|c| c.id.as_str()).hash(&mut h);
     online.hash(&mut h);
@@ -412,6 +415,7 @@ fn channels(
                         .min_w(0.0)
                         .truncate(),
                 )
+                .child(settings::button(k))
                 .child(
                     Button::new("Sair")
                         .variant(ButtonVariant::Ghost)

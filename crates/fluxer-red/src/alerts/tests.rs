@@ -207,3 +207,51 @@ fn a_notice_says_who_and_where() {
 fn numbers_of_mentions_stay_short() {
     assert_eq!((count(99), count(100)), ("99".into(), "99+".into()));
 }
+
+#[test]
+fn the_preferences_hide_the_text_or_the_whole_notice() {
+    let mut s = State::new();
+    let set = spec().scenes.iter().find(|(name, _)| *name == "community");
+    set.unwrap().1(&mut s);
+    let words = |s: &State| {
+        s.notice_words(&Notice {
+            id: "1".into(),
+            channel: "102".into(),
+            author: "Bia".into(),
+            text: "segredo".into(),
+        })
+    };
+    assert_eq!(words(&s).unwrap().1, "segredo");
+    s.prefs.change(|p| p.preview = false);
+    let (title, text) = words(&s).unwrap();
+    assert!(
+        title.contains("Bia") && text == "Nova mensagem",
+        "{title}: {text}"
+    );
+    s.prefs.change(|p| p.notify = false);
+    assert_eq!(words(&s), None);
+}
+
+#[test]
+fn what_comes_behind_the_settings_is_not_read_until_they_close() {
+    let mut rt = reading("98", "98");
+    tell(&mut rt, page(&["98"]));
+    rt.update(|s, _| {
+        s.open_settings();
+        live(s, vec![channel("200", "99", "98")]);
+    });
+    tell(&mut rt, page(&["98", "99"]));
+    assert_ne!(marked(&rt), Some("99"));
+    rt.update(|s, _| s.close_settings());
+    assert_eq!(marked(&rt), Some("99"));
+}
+
+#[test]
+fn a_clicked_notice_closes_the_settings() {
+    let mut rt = reading("98", "98");
+    rt.update(|s, tx| {
+        s.open_settings();
+        s.open_notice("200", tx);
+    });
+    assert_eq!(rt.state.settings.open, None);
+}
