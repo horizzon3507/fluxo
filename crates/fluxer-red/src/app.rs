@@ -267,7 +267,9 @@ impl State {
                     });
                 if present {
                     self.jump_to_message(&target, tx);
-                } else if !more && let Some(chat) = &mut self.chat {
+                } else if more {
+                    self.ask_older(false);
+                } else if let Some(chat) = &mut self.chat {
                     chat.pending_jump = None;
                 }
             }
