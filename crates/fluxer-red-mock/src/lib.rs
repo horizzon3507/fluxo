@@ -229,6 +229,14 @@ fn answer(mut request: Request, state: &mut State, address: &str) {
         let good = token.is_some_and(|t| state.sessions.contains(&t));
         return files::send(request, found.filter(|_| good));
     }
+    if path.contains("/channels/106/messages")
+        && !request
+            .headers()
+            .iter()
+            .any(|h| h.field.equiv("X-Fluxer-Features") && h.value.as_str() == "channel_threads")
+    {
+        return send(request, 404, "application/json", "{}".into());
+    }
     let (status, body) = match &state.refusal {
         Some(refusal) if path.starts_with("/api/") => refusal.clone(),
         _ => api(

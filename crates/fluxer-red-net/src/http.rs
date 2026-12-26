@@ -147,7 +147,9 @@ impl Http {
     ) -> Result<Response<Body>, NetError> {
         let mut request = Request::builder().method(method).uri(url);
         if let Some(token) = token {
-            request = request.header(header::AUTHORIZATION, token.expose());
+            request = request
+                .header(header::AUTHORIZATION, token.expose())
+                .header("X-Fluxer-Features", "channel_threads");
         }
         let bad_request = |_| NetError::BadAnswer("the request has an invalid part".into());
         let (kind, length, body) = match body {

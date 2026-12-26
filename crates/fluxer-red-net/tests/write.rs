@@ -219,6 +219,22 @@ fn writing_is_told_to_the_channel() {
 }
 
 #[test]
+fn thread_accepts_a_reply_with_the_feature_header() {
+    let (mock, instance, token) = open();
+    let id = mock.say("106", "Tudo bem?");
+    let frame = instance
+        .send(
+            &token,
+            "106",
+            &draft("a", "Sim", Some(&id)),
+            &Transfer::default(),
+            || (),
+        )
+        .unwrap();
+    assert_eq!(read(&frame)["d"]["referenced_message"]["id"], id);
+}
+
+#[test]
 fn favorites_list_messages_across_channels_and_remove_them() {
     let (mock, instance, token) = open();
     let a = mock.say("102", "Primeira");
