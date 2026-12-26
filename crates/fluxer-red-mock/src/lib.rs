@@ -453,6 +453,14 @@ fn mock_profile(id: &str, query: &str) -> (u16, Value) {
         "3" | "4" => json!("ele/dele"),
         _ => Value::Null,
     };
+    let mutual = if query
+        .split('&')
+        .any(|part| part == "with_mutual_guilds=true")
+    {
+        json!([{ "id": "10", "nick": null }])
+    } else {
+        json!([])
+    };
     (
         200,
         json!({
@@ -463,7 +471,7 @@ fn mock_profile(id: &str, query: &str) -> (u16, Value) {
                 "accent_color": user["accent_color"],
             },
             "guild_member": guild_member,
-            "mutual_guilds": [{ "id": "10", "nick": null }],
+            "mutual_guilds": mutual,
         }),
     )
 }

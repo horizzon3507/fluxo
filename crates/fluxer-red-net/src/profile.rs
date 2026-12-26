@@ -131,10 +131,10 @@ impl Instance {
         user_id: &str,
         community: Option<&str>,
     ) -> Result<Profile, NetError> {
-        let query = community
-            .filter(|id| !id.is_empty())
-            .map(|id| format!("?guild_id={id}"))
-            .unwrap_or_default();
+        let query = match community.filter(|id| !id.is_empty()) {
+            Some(id) => format!("?with_mutual_guilds=true&guild_id={id}"),
+            None => "?with_mutual_guilds=true".to_owned(),
+        };
         let path = format!("/users/{user_id}/profile{query}");
         match self
             .http
