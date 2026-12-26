@@ -63,6 +63,15 @@ impl Bench {
     }
 
     fn next(&self) -> Answer {
+        loop {
+            match self.any() {
+                Answer::Own(_) => {}
+                answer => return answer,
+            }
+        }
+    }
+
+    fn any(&self) -> Answer {
         self.answers
             .recv_timeout(Duration::from_secs(10))
             .expect("an answer")
@@ -563,5 +572,34 @@ fn every_image_format_is_shown() {
         ("webp", include_bytes!("formats/red.webp")),
     ] {
         assert!(decode(bytes.to_vec()).is_some(), "{name}");
+    }
+}
+
+#[test]
+fn a_change_to_the_account_reaches_the_server_and_comes_back() {
+    let mut bench = Bench::new();
+    let token = Secret::new(bench.mock.sign_in());
+    bench.service.follow(Attempt(1), token.clone());
+    assert!(matches!(bench.any(), Answer::Own(own) if own.status == "online"));
+    let change = Change::Status("idle".into());
+    bench
+        .service
+        .change(Attempt(1), token.clone(), change.clone());
+    let (mut told, mut seen) = (false, false);
+    while !(told && seen) {
+        match bench.any() {
+            Answer::Changed(what, result) => told = what == change && result == Ok(()),
+            Answer::Own(own) => seen = own.status == "idle",
+            _ => {}
+        }
+    }
+    let empty = json!({ "code": "INVALID_FORM_BODY" });
+    bench.mock.refuse(Some((400, empty)));
+    bench.service.change(Attempt(1), token, change);
+    loop {
+        if let Answer::Changed(_, result) = bench.any() {
+            assert!(result.is_err());
+            break;
+        }
     }
 }

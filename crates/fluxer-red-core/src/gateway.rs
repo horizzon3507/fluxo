@@ -30,7 +30,7 @@ pub enum Step {
     /// The old session goes on, with nothing missed.
     Resumed,
     Event,
-    /// A community, a channel or a direct message changed.
+    /// A community, a channel, a direct message or the account itself changed.
     Directory,
     /// A community came whole again. Its messages may have been missed until now.
     Synced,
@@ -154,6 +154,37 @@ pub struct Members {
     pub rows: Vec<MemberRow>,
 }
 
+/// The account itself. Any text can be empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Own {
+    pub username: String,
+    /// The display name.
+    pub name: String,
+    /// The avatar hash on the media CDN.
+    pub avatar: String,
+    pub bio: String,
+    pub pronouns: String,
+    /// `online`, `idle`, `dnd` or `invisible`.
+    pub status: String,
+    pub custom: CustomStatus,
+    /// The nickname in each community, or empty where there is none.
+    pub nicks: BTreeMap<String, String>,
+    /// The communities that don't let the account change its nickname.
+    pub fixed: Vec<String>,
+}
+
+/// The line under the name. Any of it can be empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize)]
+pub struct CustomStatus {
+    pub text: String,
+    /// The emoji itself, or the name of a custom one.
+    pub emoji: String,
+    /// Of a custom emoji.
+    pub emoji_id: String,
+    /// When it ends, as the server writes it.
+    pub until: String,
+}
+
 /// What to do after a connection closes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Close {
@@ -210,6 +241,21 @@ impl Gateway {
     pub fn directory(&mut self) -> Result<Directory, CoreError> {
         let directory = whole(4096, |out| self.0.directory(now(), out))?;
         serde_json::from_str(&directory).map_err(|_| CoreError::BadEnvelope)
+    }
+
+    pub fn own(&mut self) -> Result<Own, CoreError> {
+        let own = whole(1024, |out| self.0.own(out))?;
+        serde_json::from_str(&own).map_err(|_| CoreError::BadEnvelope)
+    }
+
+    /// The message that shows the account's status to others, if it changed since the last one.
+    pub fn presence(&mut self) -> Result<Option<String>, CoreError> {
+        // It always fits, because a second call has nothing to say.
+        let mut out = [0; 256];
+        let len = usize::try_from(self.0.presence(&mut out)?).unwrap_or(0);
+        let text = out.get(..len).ok_or(CoreError::BadEnvelope)?;
+        let text = std::str::from_utf8(text).map_err(|_| CoreError::NotUtf8)?;
+        Ok((!text.is_empty()).then(|| text.to_owned()))
     }
 
     /// What the last frame wants the account to be told, if anything.

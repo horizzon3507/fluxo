@@ -1,6 +1,7 @@
 //! A Fluxer instance on this computer, with one account. It speaks enough of the API to test the
 //! app and has a page to approve or deny a login.
 
+mod account;
 mod files;
 mod gateway;
 mod messages;
@@ -308,7 +309,8 @@ fn api(
                 );
             };
             match (method, rest) {
-                (Method::Get, ["users", "@me"]) => (200, user()),
+                (Method::Get, ["users", "@me"]) => (200, state.gateway.user.clone()),
+                (Method::Patch, ["users" | "guilds", ..]) => account::patch(rest, body, state),
                 (Method::Post, ["auth", "logout"]) => {
                     state.sessions.remove(&token);
                     (204, Value::Null)

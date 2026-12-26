@@ -17,6 +17,9 @@ pub struct Gateway {
     pub notice: Option<Notice>
     /// The last member list the server sent.
     pub members: Members
+    pub own: Own
+    /// The status the session shows to others.
+    pub shown: str
 }
 
 /// What a frame asks of the caller.
@@ -38,7 +41,7 @@ pub enum Step {
     Resumed
     /// Any other event.
     Event
-    /// A community, a channel or a direct message changed.
+    /// A community, a channel, a direct message or the account itself changed.
     Directory
     /// A community came whole again. Its messages may have been missed until now.
     Synced
@@ -115,7 +118,7 @@ priv struct Subscriptions { priv subscriptions: std.Map<str, Subscription> }
 priv struct SubscribeFrame { priv op: u64, priv d: Subscriptions }
 
 pub fn new_gateway() -> Gateway {
-    Gateway { session: "", seq: .None, waiting: false, directory: new_directory(), reads: new_reads(), notice: .None, members: new_members() }
+    Gateway { session: "", seq: .None, waiting: false, directory: new_directory(), reads: new_reads(), notice: .None, members: new_members(), own: new_own(), shown: "" }
 }
 
 /// Handles one frame. An event with a body that can't be read is skipped, because a Resume would
@@ -135,6 +138,8 @@ pub fn receive(mut gateway: Gateway, frame: [u8], now: u64) -> Step fails { std.
                 let ready = std.json.decode<ReadyFrame>(text)?
                 gateway.reads = read_reads(text, now)?
                 gateway.directory = read_directory(text, gateway.reads.me)?
+                gateway.own = read_own(text)?
+                gateway.shown = gateway.own.status.clone()
                 gateway.session = ready.d.session_id
                 step = .Ready
             } else if event == "GUILD_MEMBER_LIST_UPDATE" {
@@ -159,7 +164,10 @@ pub fn receive(mut gateway: Gateway, frame: [u8], now: u64) -> Step fails { std.
                 } catch {
                     std.json.Bad { .. } => false
                 }
-                if changed { step = if event == "GUILD_SYNC" { .Synced } else { .Directory } }
+                let mine = try { update_own(mut gateway.own, event, text, gateway.reads.me)? } catch {
+                    std.json.Bad { .. } => false
+                }
+                if changed || mine { step = if event == "GUILD_SYNC" { .Synced } else { .Directory } }
             }
             if envelope.s is Some(_) { gateway.seq = envelope.s }
             step

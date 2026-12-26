@@ -47,8 +47,8 @@ pub fn read_overwrite(wire: WireOverwrite) -> Overwrite {
     }
 }
 
-/// Computes the account's effective permission bitfield in one channel of `community` at `now`.
-pub fn channel_permissions(community: Community, channel: Channel, me: str, now: u64) -> u64 {
+/// What the account can do in a community, before any channel has its say.
+pub fn base_permissions(community: Community, me: str) -> u64 {
     if me != "" && community.owner == me { return ALL_PERMISSIONS }
     let perms: u64 = 0
     for title in community.titles {
@@ -56,7 +56,13 @@ pub fn channel_permissions(community: Community, channel: Channel, me: str, now:
             perms = perms | title.permissions
         }
     }
-    if (perms & ADMINISTRATOR) != 0 { return ALL_PERMISSIONS }
+    if (perms & ADMINISTRATOR) != 0 { ALL_PERMISSIONS } else { perms }
+}
+
+/// Computes the account's effective permission bitfield in one channel of `community` at `now`.
+pub fn channel_permissions(community: Community, channel: Channel, me: str, now: u64) -> u64 {
+    let perms = base_permissions(community, me)
+    if perms == ALL_PERMISSIONS { return perms }
     // @everyone overwrite first.
     for ow in channel.overwrites {
         if ow.kind == ROLE_OVERWRITE && ow.id == community.id {

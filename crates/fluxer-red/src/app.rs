@@ -1,6 +1,6 @@
 use fluxer_red_net::{
-    Ask, Asset, Channel, Community, Directory, Message, NetError, Page, Person, RoomNews, Secret,
-    User,
+    Ask, Asset, Channel, Community, Directory, Message, NetError, Own, Page, Person, RoomNews,
+    Secret, User,
 };
 use jiff::tz::TimeZone;
 use rune::{
@@ -39,6 +39,8 @@ pub struct State {
     pub zone: TimeZone,
     pub prefs: Store,
     pub settings: Settings,
+    /// The account as every client sees it, once the live connection said it.
+    pub own: Option<Own>,
     pub copied: CopyButtonState,
     seq: Seq,
     /// Not there in tests and headless runs, which never use the network.
@@ -60,6 +62,7 @@ impl State {
             zone: TimeZone::system(),
             prefs: Store::loaded(),
             settings: Settings::default(),
+            own: None,
             copied: CopyButtonState::new(),
             seq: Seq::new(),
             service: None,
@@ -79,9 +82,21 @@ impl State {
 
     pub fn on(&mut self, event: Event, tx: &mut Tx) {
         if let Event::Answer(attempt, Answer::Members(list)) = event {
-            if matches!(&self.session, Session::SignedIn { attempt: a, .. } if *a == attempt) {
+            if self.is_current(attempt) {
                 self.people.on(list);
                 self.show_avatars();
+            }
+            return;
+        }
+        if let Event::Answer(attempt, Answer::Own(own)) = event {
+            if self.is_current(attempt) {
+                self.on_own(*own);
+            }
+            return;
+        }
+        if let Event::Answer(attempt, Answer::Changed(change, result)) = event {
+            if self.is_current(attempt) {
+                self.on_changed(&change, result);
             }
             return;
         }
@@ -113,6 +128,7 @@ impl State {
             self.alerts.forget();
             self.avatars.forget();
             self.settings = Settings::default();
+            self.own = None;
         }
         for effect in effects {
             if let Effect::Open(page) = &effect {
@@ -136,6 +152,10 @@ impl State {
         self.note_covered();
         self.mark_read();
         self.drop_read_notices();
+    }
+
+    fn is_current(&self, attempt: Attempt) -> bool {
+        matches!(&self.session, Session::SignedIn { attempt: a, .. } if *a == attempt)
     }
 
     pub fn directory(&self) -> Option<&Directory> {
@@ -443,6 +463,18 @@ pub fn spec() -> AppSpec<State> {
                 in_channel(s);
                 s.chat = Some(sample_chat(chat::samples()));
                 s.settings.open = Some(Tab::Notices);
+            }),
+            ("settings-profile", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                s.on_own(settings::profile::sample());
+                s.settings.open = Some(Tab::Profile);
+            }),
+            ("settings-community", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                s.on_own(settings::profile::sample());
+                s.open_tab(Tab::Community);
             }),
             ("chat-compact", |s| {
                 in_channel(s);

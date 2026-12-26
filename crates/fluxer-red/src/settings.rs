@@ -1,5 +1,7 @@
 //! The settings window.
 
+pub mod profile;
+
 use rune::{El, Icon, KeyEvent, Tx, col, icon, row, text};
 use rune_kit::{Dialog, IconButton, IconButtonVariant, Kit, SegmentedControl, Switch};
 
@@ -21,15 +23,19 @@ pub enum Tab {
     #[default]
     Look,
     Notices,
+    Profile,
+    Community,
 }
 
 impl Tab {
-    const ALL: [Self; 2] = [Self::Look, Self::Notices];
+    const ALL: [Self; 4] = [Self::Look, Self::Notices, Self::Profile, Self::Community];
 
     fn name(self) -> &'static str {
         match self {
             Self::Look => "Aparência",
             Self::Notices => "Notificações",
+            Self::Profile => "Perfil",
+            Self::Community => "Comunidade",
         }
     }
 }
@@ -38,11 +44,19 @@ impl Tab {
 #[derive(Debug, Default)]
 pub struct Settings {
     pub open: Option<Tab>,
+    form: profile::Form,
 }
 
 impl State {
     pub fn open_settings(&mut self) {
-        self.settings.open.get_or_insert_default();
+        self.open_tab(self.settings.open.unwrap_or_default());
+    }
+
+    pub fn open_tab(&mut self, tab: Tab) {
+        self.settings.open = Some(tab);
+        if tab == Tab::Community {
+            self.default_place();
+        }
     }
 
     pub fn close_settings(&mut self) {
@@ -78,9 +92,12 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
     let Some(tab) = s.settings.open else {
         return;
     };
+    let mut popups = Vec::new();
     let page = match tab {
         Tab::Look => look(s, k),
         Tab::Notices => notices(s, k),
+        Tab::Profile => profile::page(s, k),
+        Tab::Community => profile::community(s, k, &mut popups),
     };
     let mut body = col()
         .w_full()
@@ -93,7 +110,7 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
             &Tab::ALL,
             tab,
             Tab::name,
-            |s, tab, _| s.settings.open = Some(tab),
+            |s, tab, _| s.open_tab(tab),
             k,
         ))
         .child(page.key(format!("settings-{tab:?}")));
@@ -118,6 +135,7 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
         .on_close(State::close_settings)
         .child(body)
         .build(k, layer);
+    layer.append(&mut popups);
 }
 
 fn look(s: &State, k: &Kit) -> El {

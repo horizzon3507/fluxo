@@ -6,6 +6,7 @@ mod gateway;
 mod handoff;
 mod http;
 mod instance;
+mod profile;
 mod room;
 mod secret;
 mod transfer;
@@ -14,13 +15,14 @@ mod write;
 pub use account::User;
 pub use files::Attachment;
 pub use fluxer_red_core::{
-    Block, BlockKind, Channel, Community, CoreError, Directory, File, Focus, MemberRow, Members,
-    Message, Notice, Page, Person, Reaction, Reply, Run, RunKind,
+    Block, BlockKind, Channel, Community, CoreError, CustomStatus, Directory, File, Focus,
+    MemberRow, Members, Message, Notice, Own, Page, Person, Reaction, Reply, Run, RunKind,
 };
 pub use gateway::{End, News, Pace, Watch};
 pub use handoff::{Handoff, HandoffStatus};
 pub use http::NetError;
 pub use instance::{Asset, Instance};
+pub use profile::Change;
 pub use room::{Ask, RoomNews};
 pub use secret::Secret;
 pub use transfer::Transfer;

@@ -7,7 +7,8 @@ mod room;
 use std::fmt;
 
 pub use gateway::{
-    Channel, Close, Community, Directory, Focus, Gateway, MemberRow, Members, Notice, Person, Step,
+    Channel, Close, Community, CustomStatus, Directory, Focus, Gateway, MemberRow, Members, Notice,
+    Own, Person, Step,
 };
 pub use room::{Block, BlockKind, File, Message, Page, Reaction, Reply, Room, Run, RunKind};
 
