@@ -174,6 +174,52 @@ pub struct Own {
     pub nicks: BTreeMap<String, String>,
     /// The communities that don't let the account change its nickname.
     pub fixed: Vec<String>,
+    /// How loud each place is, by community, with direct messages under an empty ID.
+    pub rules: BTreeMap<String, Rules>,
+}
+
+/// The account's notification settings in a community, or for direct messages.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Rules {
+    pub volume: Volume,
+    /// Grows with each change.
+    pub version: u64,
+    /// By channel or category.
+    pub channels: BTreeMap<String, Volume>,
+}
+
+/// How loud a community or a channel is.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Volume {
+    /// 0 for every message, 1 for mentions, 2 for nothing and 3 for the one of the place above.
+    pub level: u64,
+    /// The level for showing what is unread in lists.
+    pub badges: u64,
+    pub muted: bool,
+    /// When the mute ends, as the server writes it, or empty when it doesn't.
+    pub until: String,
+    /// How long the mute was chosen for, in milliseconds.
+    pub window: i64,
+    pub collapsed: bool,
+    pub flags: u64,
+}
+
+impl Volume {
+    pub const INHERIT: u64 = 3;
+}
+
+impl Default for Volume {
+    fn default() -> Self {
+        Self {
+            level: Self::INHERIT,
+            badges: Self::INHERIT,
+            muted: false,
+            until: String::new(),
+            window: 0,
+            collapsed: false,
+            flags: 0,
+        }
+    }
 }
 
 /// The line under the name. Any of it can be empty.

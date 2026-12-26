@@ -35,7 +35,7 @@ pub(crate) struct State {
     large: HashSet<String>,
     /// The last message read in each channel and the mentions after it.
     reads: HashMap<String, (String, u64)>,
-    settings: Vec<Value>,
+    pub settings: Vec<Value>,
     pub user: Value,
     pub user_settings: Value,
     /// The status the last client said it has.

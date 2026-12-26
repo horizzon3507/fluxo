@@ -20,6 +20,8 @@ pub struct Own {
     pub nicks: std.Map<str, str>
     /// The communities that don't let the account change its nickname. Only `own_now` fills it.
     pub fixed: Vec<str>
+    /// How loud each place is, by community, with direct messages under an empty ID. Only `own_now` fills it.
+    pub rules: std.Map<str, Rules>
 }
 
 /// The line under the name. Any of it can be empty.
@@ -112,6 +114,7 @@ pub fn new_own() -> Own {
         custom: CustomStatus { text: "", emoji: "", emoji_id: "", until: "" }
         nicks: std.Map.new()
         fixed: Vec.new()
+        rules: std.Map.new()
     }
 }
 
@@ -150,11 +153,12 @@ pub fn update_own(mut own: Own, event: str, frame: str, me: str) -> bool fails {
     }
 }
 
-/// A copy that also says where the nickname can't change.
-pub fn own_now(own: Own, communities: Vec<Community>, me: str) -> Own {
+/// A copy that also says where the nickname can't change and how loud each place is.
+pub fn own_now(own: Own, communities: Vec<Community>, reads: Reads) -> Own {
     let out = own.clone()
+    out.rules = reads.rules.clone()
     for community in communities {
-        if base_permissions(community, me) & CHANGE_NICKNAME == 0 { out.fixed.push(community.id.clone()) }
+        if base_permissions(community, reads.me) & CHANGE_NICKNAME == 0 { out.fixed.push(community.id.clone()) }
     }
     out
 }

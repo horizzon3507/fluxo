@@ -1,5 +1,6 @@
 //! The settings window.
 
+pub mod loudness;
 pub mod profile;
 
 use rune::{El, Icon, KeyEvent, Tx, col, icon, row, text};

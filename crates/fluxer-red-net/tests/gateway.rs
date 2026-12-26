@@ -6,7 +6,7 @@ use std::{
 
 use fluxer_red_mock::Mock;
 use fluxer_red_net::{
-    Change, CustomStatus, Directory, End, Focus, Instance, News, Own, Pace, Secret, Watch,
+    Change, CustomStatus, Directory, End, Focus, Instance, News, Own, Pace, Secret, Volume, Watch,
 };
 use serde_json::json;
 
@@ -459,4 +459,51 @@ fn a_change_from_another_client_arrives() {
         .mock
         .change("users/@me", &json!({ "global_name": "M" }));
     own(&bench, |own| own.name == "M");
+}
+
+#[test]
+fn a_mute_reaches_the_server_and_keeps_the_other_channels() {
+    let mock = Mock::start();
+    let token = mock.sign_in();
+    let instance = Instance::discover(mock.address()).unwrap();
+    let secret = Secret::new(token.clone());
+    let old = json!({ "collapsed": true, "message_notifications": 1, "muted": false, "mute_config": null, "unread_badges": null, "flags": 8192 });
+    mock.set_notifications(json!({
+        "guild_id": "10", "message_notifications": 3, "muted": false, "version": 1,
+        "channel_overrides": { "103": old },
+    }));
+    let bench = Bench::new(mock, token);
+    let mut channels = own(&bench, |_| true).rules["10"].channels.clone();
+    let muted = Volume {
+        muted: true,
+        until: "2090-01-01T00:00:00Z".into(),
+        window: 3_600_000,
+        ..Volume::default()
+    };
+    channels.insert("102".into(), muted.clone());
+    let change = |change| instance.change(&secret, &change).unwrap();
+    change(Change::Channels {
+        community: "10".into(),
+        channels,
+    });
+    own(&bench, |own| {
+        own.rules["10"].channels.get("102") == Some(&muted)
+    });
+    let server = bench.mock.notifications(Some("10"));
+    assert_eq!(server["channel_overrides"]["103"], old);
+    assert_eq!(
+        server["channel_overrides"]["102"]["mute_config"],
+        json!({ "end_time": "2090-01-01T00:00:00Z", "selected_time_window": 3_600_000 })
+    );
+    change(Change::Volume {
+        community: String::new(),
+        volume: Volume {
+            muted: true,
+            ..Volume::default()
+        },
+    });
+    own(&bench, |own| {
+        own.rules.get("").is_some_and(|r| r.volume.muted)
+    });
+    assert_eq!(bench.mock.notifications(None)["muted"], true);
 }

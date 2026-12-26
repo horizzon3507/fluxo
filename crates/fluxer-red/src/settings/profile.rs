@@ -1,6 +1,6 @@
 //! The account's status, its profile and its name in each community.
 
-use fluxer_red_net::{Change, CustomStatus, NetError, Own};
+use fluxer_red_net::{Change, CustomStatus, NetError, Own, Rules, Volume};
 use jiff::Timestamp;
 use rune::{Color, El, TextEdit, Tx, col, row};
 use rune_kit::{
@@ -10,12 +10,18 @@ use rune_kit::{
 
 use crate::{app::State, compose, session::Session};
 
-use super::{choice, field, hint};
+use super::{
+    choice, field, hint,
+    loudness::{self, Picker},
+};
 
 const CUSTOM_LIMIT: usize = 128;
 const NAME_LIMIT: usize = 32;
 const PRONOUNS_LIMIT: usize = 40;
 const BIO_LIMIT: usize = 320;
+
+/// The ID of the option for direct messages. No community has it.
+const DIRECT: &str = "direct";
 
 const STATUSES: [&str; 4] = ["online", "idle", "dnd", "invisible"];
 
@@ -55,6 +61,7 @@ pub struct Form {
     /// The community of the nickname on the screen.
     pub place: Option<String>,
     pub places: SelectState,
+    pub loudness: Picker,
     /// The status just chosen, until the server says it.
     status: Option<String>,
     /// What the server didn't answer yet.
@@ -72,6 +79,7 @@ impl Form {
         self.pronouns.sync(&own.pronouns);
         self.bio.sync(&own.bio);
         self.sync_nick(own);
+        self.loudness.sync(own);
     }
 
     #[cfg(test)]
@@ -93,6 +101,7 @@ impl Form {
         if self.place.as_ref() != Some(&place) {
             self.place = Some(place);
             self.nick = Draft::default();
+            self.loudness.moved();
             self.sync_nick(own);
             self.trouble = None;
         }
@@ -138,7 +147,7 @@ impl State {
         self.show_avatars();
     }
 
-    fn change(&mut self, change: Change) {
+    pub fn change(&mut self, change: Change) {
         if let (
             Some(service),
             Session::SignedIn {
@@ -158,6 +167,9 @@ impl State {
             form.sent.remove(at);
         }
         if let Err(error) = &result {
+            if matches!(change, Change::Volume { .. } | Change::Channels { .. }) {
+                form.loudness.failed();
+            }
             form.trouble = Some(compose::explain(error));
         }
         if let Change::Status(sent) = change {
@@ -228,7 +240,10 @@ impl State {
         let Some(directory) = self.directory() else {
             return;
         };
-        let listed = |id: &&String| directory.communities.iter().any(|c| c.id == **id);
+        let listed = |id: &&String| {
+            // Empty for the direct messages.
+            id.is_empty() || directory.communities.iter().any(|c| c.id == **id)
+        };
         let known = self.settings.form.place.as_ref().filter(listed);
         let place = known
             .or_else(|| self.home.community(directory).map(|c| &c.id))
@@ -236,7 +251,7 @@ impl State {
             .cloned();
         match place {
             Some(place) => self.choose_place(&place),
-            None => self.settings.form.place = None,
+            None => self.choose_place(""),
         }
     }
 }
@@ -358,8 +373,9 @@ pub fn community(s: &State, k: &Kit, layer: &mut Vec<El>) -> El {
     };
     let form = &s.settings.form;
     let Some(place) = &form.place else {
-        return hint("Você não está em nenhuma comunidade.", k);
+        return waiting(k);
     };
+    let direct = SelectOption::new(DIRECT, "Mensagens diretas");
     let options = directory.communities.iter().map(|c| {
         let name = match c.name.as_str() {
             "" => "Comunidade sem nome",
@@ -367,18 +383,28 @@ pub fn community(s: &State, k: &Kit, layer: &mut Vec<El>) -> El {
         };
         SelectOption::new(c.id.clone(), name)
     });
-    let select = Select::options("place-select", options)
+    let current = if place.is_empty() { DIRECT } else { place };
+    let select = Select::options("place-select", options.chain([direct]))
         .label("Comunidade")
-        .current(Some(place.as_str()))
+        .current(Some(current))
         .appearance(SelectAppearance::Field)
         .fill()
         .open_state(&form.places, |s: &mut State| &mut s.settings.form.places)
-        .on_choose(|s: &mut State, id, _| s.choose_place(id))
+        .on_choose(|s: &mut State, id, _| {
+            s.choose_place(if id == DIRECT { "" } else { id });
+        })
         .build(k, layer);
-    let page = col()
+    let mut page = col()
         .w_full()
         .gap(18.0)
-        .child(field("Comunidade", select, k));
+        .child(field("Comunidade", select, k))
+        .children(loudness::view(s, own, place, k, layer));
+    if place.is_empty() {
+        if let Some(trouble) = &form.trouble {
+            page = page.child(trouble_line(trouble, k));
+        }
+        return page;
+    }
     if own.fixed.contains(place) {
         return page.child(hint("Esta comunidade não deixa você mudar o apelido.", k));
     }
@@ -410,19 +436,19 @@ fn waiting(k: &Kit) -> El {
     hint("Esperando a conexão com o Fluxer…", k)
 }
 
+fn trouble_line(trouble: &str, k: &Kit) -> El {
+    hint(trouble, k)
+        .key("trouble")
+        .color(k.c.danger.fg)
+        .role("alert")
+}
+
 /// The button, and what went wrong the last time.
 fn save(form: &Form, changed: bool, press: fn(&mut State, &mut Tx), k: &Kit) -> El {
     let busy = !form.sent.is_empty();
     let mut line = row().w_full().items_center().gap(12.0);
     if let Some(trouble) = &form.trouble {
-        line = line.child(
-            hint(trouble, k)
-                .key("trouble")
-                .color(k.c.danger.fg)
-                .role("alert")
-                .grow(1.0)
-                .min_w(0.0),
-        );
+        line = line.child(trouble_line(trouble, k).grow(1.0).min_w(0.0));
     } else {
         line = line.child(row().grow(1.0));
     }
@@ -452,5 +478,21 @@ pub fn sample() -> Own {
         },
         nicks: [("10".into(), "Mari".into())].into(),
         fixed: vec!["11".into()],
+        rules: [(
+            "10".into(),
+            Rules {
+                version: 1,
+                channels: [(
+                    "100".into(),
+                    Volume {
+                        muted: true,
+                        ..Volume::default()
+                    },
+                )]
+                .into(),
+                ..Rules::default()
+            },
+        )]
+        .into(),
     }
 }

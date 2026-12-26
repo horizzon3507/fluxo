@@ -1,6 +1,8 @@
-//! Changes the account's status, its profile and its name in a community.
+//! Changes the account's status, its profile, its name in a community and what it hears of each place.
 
-use fluxer_red_core::CustomStatus;
+use std::collections::BTreeMap;
+
+use fluxer_red_core::{CustomStatus, Volume};
 use serde_json::{Value, json};
 use ureq::http::Method;
 
@@ -20,6 +22,16 @@ pub enum Change {
     Nick {
         community: String,
         nick: String,
+    },
+    /// How loud a community is, or direct messages with an empty ID.
+    Volume {
+        community: String,
+        volume: Volume,
+    },
+    /// The same for its channels. The server forgets the ones that aren't here.
+    Channels {
+        community: String,
+        channels: BTreeMap<String, Volume>,
     },
 }
 
@@ -48,10 +60,62 @@ impl Instance {
                 format!("/guilds/{community}/members/@me"),
                 json!({ "nick": filled(nick) }),
             ),
+            Change::Volume { community, volume } => (
+                rules_path(community),
+                json!({
+                    "message_notifications": volume.level,
+                    "muted": volume.muted,
+                    "mute_config": mute(volume),
+                }),
+            ),
+            Change::Channels {
+                community,
+                channels,
+            } => {
+                let channels: serde_json::Map<_, _> = channels
+                    .iter()
+                    .map(|(id, volume)| (id.clone(), channel(volume)))
+                    .collect();
+                (
+                    rules_path(community),
+                    json!({ "channel_overrides": channels }),
+                )
+            }
         };
         self.http
             .empty(Method::PATCH, &self.url(&path), Some(token), Some(&body))
     }
+}
+
+fn rules_path(community: &str) -> String {
+    let community = if community.is_empty() {
+        "@me"
+    } else {
+        community
+    };
+    format!("/users/@me/guilds/{community}/settings")
+}
+
+fn mute(volume: &Volume) -> Value {
+    if !volume.muted || volume.until.is_empty() {
+        return Value::Null;
+    }
+    json!({ "end_time": volume.until, "selected_time_window": volume.window })
+}
+
+fn channel(volume: &Volume) -> Value {
+    let badges = (volume.badges != Volume::INHERIT).then_some(volume.badges);
+    let mut body = json!({
+        "collapsed": volume.collapsed,
+        "message_notifications": volume.level,
+        "muted": volume.muted,
+        "mute_config": mute(volume),
+        "unread_badges": badges,
+    });
+    if volume.flags != 0 {
+        body["flags"] = json!(volume.flags);
+    }
+    body
 }
 
 fn filled(text: &str) -> Option<&str> {

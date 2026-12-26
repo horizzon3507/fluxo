@@ -27,7 +27,7 @@ test "the account comes with the session" {
     assert g.own.custom.emoji == "📚"
     assert nick_in(g, "10") == "Mari"
     assert nick_in(g, "11") == ""
-    let now = own_now(g.own, g.directory.communities, "1")
+    let now = own_now(g.own, g.directory.communities, g.reads)
     assert now.fixed.len() == 1
     assert now.fixed[0] == "11"
 }
@@ -64,4 +64,23 @@ test "a status can have an end" {
     assert g.own.status == "dnd"
     assert g.own.status_until == "2030-01-01T00:00:00Z"
     assert g.own.status_after == "idle"
+}
+
+test "how loud a place is comes whole, to be sent back" {
+    let g = signed_in()?
+    let one = "{\"message_notifications\":3,\"unread_badges\":null,\"muted\":true,\"mute_config\":{\"end_time\":\"2030-01-01T00:00:00Z\",\"selected_time_window\":3600000},\"collapsed\":true,\"flags\":8192}"
+    assert hear_own(mut g, "USER_GUILD_SETTINGS_UPDATE", "{\"guild_id\":\"10\",\"message_notifications\":1,\"muted\":false,\"mute_config\":null,\"version\":2,\"channel_overrides\":{\"100\":$one}}")? == .Directory
+    let now = own_now(g.own, g.directory.communities, g.reads)
+    if now.rules.lookup("10") is Some(rules) {
+        assert rules.volume.level == 1
+        if rules.channels.lookup("100") is Some(channel) {
+            assert channel.muted
+            assert channel.until == "2030-01-01T00:00:00Z"
+            assert channel.window == 3600000
+            assert channel.collapsed
+            assert channel.flags == 8192
+            return
+        }
+    }
+    assert false
 }
