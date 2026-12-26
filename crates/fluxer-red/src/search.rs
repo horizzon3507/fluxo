@@ -121,6 +121,10 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
         .width(None)
         .auto_grow(1, 1)
         .on_edit(|s: &mut State| &mut s.search.input)
+        .on_change(|s: &mut State, _| {
+            s.search.request += 1;
+            s.search.status = None;
+        })
         .on_submit(|s: &mut State, _| s.search_page(1))
         .build(k)
         .grow(1.)
