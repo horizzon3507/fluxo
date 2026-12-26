@@ -10,7 +10,10 @@ pub use gateway::{
     Channel, Close, Community, CustomStatus, Directory, Focus, Gateway, MemberRow, Members, Notice,
     Own, Person, Rules, ServerEmoji, Step, Volume,
 };
-pub use room::{Block, BlockKind, File, Message, Page, Reaction, Reply, Room, Run, RunKind};
+pub use room::{
+    Block, BlockKind, Embed, EmbedField, EmbedMedia, File, Message, Page, Reaction, Reply, Room,
+    Run, RunKind, Sticker,
+};
 
 /// The fields shared by all gateway frames.
 #[derive(Debug, Clone, PartialEq, Eq)]

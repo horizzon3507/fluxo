@@ -159,3 +159,16 @@ test "a message keeps a string nonce and ignores other shapes" {
     assert hear(mut room, "MESSAGE_CREATE", with_num)?
     assert room.messages[2].nonce == ""
 }
+
+test "embeds and stickers come through with unsafe urls dropped" {
+    let room = new_room("7", "1")
+    let raw = "[{\"id\":\"20\",\"channel_id\":\"7\",\"type\":0,\"author\":{\"id\":\"2\",\"username\":\"bia\"},\"content\":\"\",\"timestamp\":\"2026-04-12T10:00:00Z\",\"embeds\":[{\"title\":\"Fluxer\",\"description\":\"Cliente leve\",\"url\":\"https://fluxer.com\",\"color\":5793266,\"author\":{\"name\":\"Equipe\",\"url\":\"javascript:alert(1)\"},\"footer\":{\"text\":\"v1\"},\"timestamp\":\"2026-04-12T10:00:00Z\",\"image\":{\"url\":\"https://cdn.example/a.png\",\"width\":640,\"height\":360},\"fields\":[{\"name\":\"Status\",\"value\":\"OK\",\"inline\":true}]},{}],\"sticker_items\":[{\"id\":\"90\",\"name\":\"aceno\",\"format_type\":1}]}]"
+    put_newest(mut room, raw, 2)?
+    assert room.messages[0].embeds.len() == 1
+    let e = room.messages[0].embeds[0].clone()
+    assert e.title == "Fluxer" && e.color == 5793266 && e.url == "https://fluxer.com"
+    assert e.author == "Equipe" && e.author_url == ""
+    assert e.footer == "v1" && e.fields.len() == 1 && e.fields[0].inline
+    assert room.messages[0].stickers.len() == 1
+    assert room.messages[0].stickers[0].id == "90" && room.messages[0].stickers[0].name == "aceno"
+}

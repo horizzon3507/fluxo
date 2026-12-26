@@ -35,6 +35,49 @@ pub struct Message {
     /// The people it names. System messages are about the first.
     pub people: Vec<Person>
     pub reactions: Vec<Reaction>
+    pub embeds: Vec<Embed>
+    pub stickers: Vec<Sticker>
+}
+
+/// A card attached to a message, as a link preview or a bot message.
+@derive(std.Json)
+pub struct Embed {
+    pub title: str
+    pub description: str
+    pub url: str
+    /// `0xRRGGBB`, or 0 for none.
+    pub color: u64
+    pub author: str
+    pub author_url: str
+    pub footer: str
+    /// ISO 8601, or empty.
+    pub timestamp: str
+    pub image: Option<EmbedMedia>
+    pub thumbnail: Option<EmbedMedia>
+    pub fields: Vec<EmbedField>
+}
+
+@derive(std.Json)
+pub struct EmbedMedia {
+    pub url: str
+    pub width: u64
+    pub height: u64
+}
+
+@derive(std.Json)
+pub struct EmbedField {
+    pub name: str
+    pub value: str
+    pub inline: bool
+}
+
+/// A sticker sent with a message.
+@derive(std.Json)
+pub struct Sticker {
+    pub id: str
+    pub name: str
+    /// 1 = PNG, 2 = APNG, 3 = Lottie, 4 = GIF.
+    pub format: u64
 }
 
 /// An emoji people put on a message.
@@ -110,6 +153,51 @@ priv struct WireMessage {
     priv attachments: Option<Vec<WireFile>>
     priv referenced_message: Option<WireReply>
     priv reactions: Option<Vec<WireReaction>>
+    priv embeds: Option<Vec<WireEmbed>>
+    priv sticker_items: Option<Vec<WireSticker>>
+    priv stickers: Option<Vec<WireSticker>>
+}
+
+@derive(std.Json)
+priv struct WireEmbed {
+    priv title: Option<str>
+    priv description: Option<str>
+    priv url: Option<str>
+    priv color: Option<u64>
+    priv author: Option<WireEmbedAuthor>
+    priv footer: Option<WireEmbedFooter>
+    priv timestamp: Option<str>
+    priv image: Option<WireEmbedMedia>
+    priv thumbnail: Option<WireEmbedMedia>
+    priv fields: Option<Vec<WireEmbedField>>
+}
+
+@derive(std.Json)
+priv struct WireEmbedAuthor { priv name: Option<str>, priv url: Option<str> }
+
+@derive(std.Json)
+priv struct WireEmbedFooter { priv text: Option<str> }
+
+@derive(std.Json)
+priv struct WireEmbedMedia {
+    priv url: Option<str>
+    priv proxy_url: Option<str>
+    priv width: Option<u64>
+    priv height: Option<u64>
+}
+
+@derive(std.Json)
+priv struct WireEmbedField {
+    priv name: Option<str>
+    priv value: Option<str>
+    priv inline: Option<bool>
+}
+
+@derive(std.Json)
+priv struct WireSticker {
+    priv id: str
+    priv name: Option<str>
+    priv format_type: Option<u64>
 }
 
 @derive(std.Json)
@@ -360,7 +448,97 @@ priv fn read_message(wire: WireMessage) -> Message {
         files: move files
         people: move people
         reactions: read_reactions(wire.reactions)
+        embeds: read_embeds(wire.embeds)
+        stickers: read_stickers(wire.sticker_items, wire.stickers)
     }
+}
+
+priv fn read_embeds(list: Option<Vec<WireEmbed>>) -> Vec<Embed> {
+    let embeds: Vec<Embed> = Vec.new()
+    if list is Some(wires) {
+        for i in 0..wires.len() {
+            let embed = read_embed(wires[i])
+            let has_text = embed.title != "" || embed.description != "" || embed.author != "" || embed.footer != ""
+            let has_media = embed.image is Some(_) || embed.thumbnail is Some(_) || embed.fields.len() > 0
+            if has_text || has_media { embeds.push(move embed) }
+        }
+    }
+    embeds
+}
+
+priv fn read_embed(wire: WireEmbed) -> Embed {
+    let author = ""
+    let author_url = ""
+    if wire.author is Some(a) {
+        author = (a.name ?? "").clone()
+        author_url = safe_url(a.url ?? "")
+    }
+    let footer = ""
+    if wire.footer is Some(f) { footer = (f.text ?? "").clone() }
+    let fields: Vec<EmbedField> = Vec.new()
+    if wire.fields is Some(list) {
+        for i in 0..list.len() {
+            let name = (list[i].name ?? "").clone()
+            let value = (list[i].value ?? "").clone()
+            if name != "" || value != "" {
+                fields.push(EmbedField { name: move name, value: move value, inline: list[i].inline ?? false })
+            }
+        }
+    }
+    Embed {
+        title: (wire.title ?? "").clone()
+        description: (wire.description ?? "").clone()
+        url: safe_url(wire.url ?? "")
+        color: wire.color ?? 0
+        author: move author
+        author_url: move author_url
+        footer: move footer
+        timestamp: (wire.timestamp ?? "").clone()
+        image: read_embed_media(wire.image)
+        thumbnail: read_embed_media(wire.thumbnail)
+        fields: move fields
+    }
+}
+
+priv fn read_embed_media(wire: Option<WireEmbedMedia>) -> Option<EmbedMedia> {
+    let m = wire ?? return .None
+    let url = safe_url(m.proxy_url ?? "")
+    if url == "" { url = safe_url(m.url ?? "") }
+    if url == "" { return .None }
+    .Some(EmbedMedia { url: move url, width: m.width ?? 0, height: m.height ?? 0 })
+}
+
+priv fn safe_url(raw: str) -> str {
+    if raw.starts_with("https://") || raw.starts_with("http://") { raw.clone() } else { "" }
+}
+
+priv fn read_stickers(items: Option<Vec<WireSticker>>, fallback: Option<Vec<WireSticker>>) -> Vec<Sticker> {
+    let stickers: Vec<Sticker> = Vec.new()
+    if items is Some(wires) {
+        for i in 0..wires.len() {
+            if wires[i].id != "" {
+                stickers.push(Sticker {
+                    id: wires[i].id.clone()
+                    name: (wires[i].name ?? "").clone()
+                    format: wires[i].format_type ?? 1
+                })
+            }
+        }
+    }
+    if stickers.len() == 0 {
+        if fallback is Some(wires) {
+            for i in 0..wires.len() {
+                if wires[i].id != "" {
+                    stickers.push(Sticker {
+                        id: wires[i].id.clone()
+                        name: (wires[i].name ?? "").clone()
+                        format: wires[i].format_type ?? 1
+                    })
+                }
+            }
+        }
+    }
+    stickers
 }
 
 priv fn read_reactions(list: Option<Vec<WireReaction>>) -> Vec<Reaction> {

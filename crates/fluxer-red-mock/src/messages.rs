@@ -32,7 +32,7 @@ impl State {
             ..Self::default()
         };
         let (bia, caio) = (person("2", "bia", "Bia"), person("3", "caio", "Caio"));
-        for i in 0..118 {
+        for i in 0..117 {
             let author = if i % 7 < 4 { &bia } else { &caio };
             let text = match i % 9 {
                 4 => format!(
@@ -45,7 +45,7 @@ impl State {
             state.add("102", author, &text);
         }
         state.add("102", &caio, SAMPLE);
-        let last = state.channels["102"][118].clone();
+        let last = state.channels["102"][117].clone();
         let mut reply = state.draft("102", &bia, "Ficou *ótimo* 🎉");
         reply["type"] = json!(19);
         reply["referenced_message"] = last;
@@ -70,6 +70,28 @@ impl State {
             vec!["2".into()],
         );
         state.put("102", reply);
+        let mut rich = state.draft(
+            "102",
+            &caio,
+            "Encontro marcado para <t:1798212645:F> (<t:1798212645:R>).",
+        );
+        rich["embeds"] = json!([{
+            "title": "Notas da versão 0.4",
+            "description": "Embeds, figurinhas e datas formatadas no chat.",
+            "url": "https://fluxer.com/releases",
+            "color": 0xE06C75,
+            "author": { "name": "Equipe Fluxer" },
+            "footer": { "text": "fluxer-red" },
+            "timestamp": "2026-12-25T15:30:00.000Z",
+            "fields": [
+                { "name": "Status", "value": "Pronto", "inline": true },
+                { "name": "Plataformas", "value": "Linux, macOS, Windows", "inline": true }
+            ]
+        }]);
+        rich["sticker_items"] = json!([
+            { "id": "901", "name": "aceno", "format_type": 1 }
+        ]);
+        state.put("102", rich);
         state.add("200", &bia, "Oi, <@1>! Tudo bem?");
         state.add("200", &crate::user(), "Tudo! E você?");
         let mut join = state.draft("201", &caio, "");

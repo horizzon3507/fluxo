@@ -37,6 +37,10 @@ pub enum Asset {
         id: String,
         animated: bool,
     },
+    Sticker {
+        id: String,
+        format: u64,
+    },
 }
 
 const MAX_ASSET: u64 = 2 * 1024 * 1024;
@@ -131,6 +135,14 @@ impl Instance {
             Asset::Emoji { id, animated } if !id.is_empty() => {
                 let ext = if *animated { "gif" } else { "png" };
                 Some(format!("{base}/emojis/{id}.{ext}?size={ASSET_SIZE}"))
+            }
+            Asset::Sticker { id, format } if !id.is_empty() => {
+                let ext = match format {
+                    1 | 2 => "png",
+                    4 => "gif",
+                    _ => return None,
+                };
+                Some(format!("{base}/stickers/{id}.{ext}"))
             }
             _ => None,
         }
@@ -245,6 +257,27 @@ mod tests {
             instance.asset_url(&Asset::Emoji {
                 id: String::new(),
                 animated: false,
+            }),
+            None
+        );
+        assert_eq!(
+            instance.asset_url(&Asset::Sticker {
+                id: "90".into(),
+                format: 1,
+            }),
+            Some("https://fluxerusercontent.com/stickers/90.png".into())
+        );
+        assert_eq!(
+            instance.asset_url(&Asset::Sticker {
+                id: "91".into(),
+                format: 4,
+            }),
+            Some("https://fluxerusercontent.com/stickers/91.gif".into())
+        );
+        assert_eq!(
+            instance.asset_url(&Asset::Sticker {
+                id: "92".into(),
+                format: 3,
             }),
             None
         );

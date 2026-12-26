@@ -55,6 +55,19 @@ impl Pictures {
         self.unopened = None;
     }
 
+    pub fn image(&self, id: &str) -> Option<&Image> {
+        match self.all.get(id) {
+            Some(Picture::Ready(_, image)) => Some(image),
+            _ => None,
+        }
+    }
+
+    #[cfg(any(test, feature = "tooling"))]
+    pub fn put(&mut self, id: String, image: Image) {
+        self.next_rev += 1;
+        self.all.insert(id, Picture::Ready(self.next_rev, image));
+    }
+
     /// What a message row needs to know about a file's picture state for memoization.
     pub fn version(&self, id: &str) -> (u8, u64, bool) {
         let state = match self.all.get(id) {
@@ -66,7 +79,7 @@ impl Pictures {
     }
 
     /// Lets the others go when there are too many.
-    fn trim(&mut self, near: &[&File]) {
+    fn trim(&mut self, near: &[String]) {
         let bytes = self.all.values().map(|picture| match picture {
             Picture::Ready(_, image) => image.decoded_bytes(),
             _ => 0,
@@ -74,7 +87,7 @@ impl Pictures {
         let full = bytes.sum::<usize>() > MAX_BYTES || self.all.len() > MAX_COUNT;
         self.all.retain(|id, picture| {
             let kept = !full && matches!(picture, Picture::Ready(..) | Picture::Failed);
-            kept || near.iter().any(|file| file.id == *id)
+            kept || near.iter().any(|near_id| near_id == id)
         });
     }
 }
@@ -86,34 +99,58 @@ impl State {
             return;
         };
         let messages = chat.page().map_or(&[][..], |page| &page.messages);
-        let near: Vec<&File> = messages[around(&chat.rows, messages.len())]
-            .iter()
-            .filter(|message| message::is_normal(message))
-            .flat_map(|m| m.files.iter().map(move |file| (m, file)))
-            .filter(|(m, file)| is_picture(file) && (!file.covered || is_revealed(self, m)))
-            .map(|(_, file)| file)
-            .collect();
-        self.pictures.trim(&near);
+        let window = &messages[around(&chat.rows, messages.len())];
+        let mut wants: Vec<(String, String, u32)> = Vec::new();
+        for m in window.iter().filter(|message| message::is_normal(message)) {
+            for file in &m.files {
+                if is_picture(file) && (!file.covered || is_revealed(self, m)) {
+                    let width = (size(file)[0] * SHARPNESS).min(file.width as f32).ceil() as u32;
+                    wants.push((file.id.clone(), file.url.clone(), width));
+                }
+            }
+            for embed in &m.embeds {
+                if let Some(media) = &embed.image
+                    && !media.url.is_empty()
+                {
+                    let [w, _] = crate::embeds::fit_media(media, 400.0, 260.0);
+                    let width = if media.width > 0 {
+                        (w * SHARPNESS).min(media.width as f32).ceil() as u32
+                    } else {
+                        (w * SHARPNESS).ceil() as u32
+                    };
+                    wants.push((
+                        crate::embeds::media_key(&media.url),
+                        media.url.clone(),
+                        width,
+                    ));
+                }
+                if let Some(thumb) = &embed.thumbnail
+                    && !thumb.url.is_empty()
+                {
+                    wants.push((
+                        crate::embeds::media_key(&thumb.url),
+                        thumb.url.clone(),
+                        (72.0 * SHARPNESS) as u32,
+                    ));
+                }
+            }
+        }
+        let near_ids: Vec<String> = wants.iter().map(|(id, _, _)| id.clone()).collect();
+        self.pictures.trim(&near_ids);
         let (Some(service), Session::SignedIn { account, .. }) = (&self.service, &self.session)
         else {
             return;
         };
-        for file in near {
+        for (id, url, width) in wants {
             let picture = self
                 .pictures
                 .all
-                .entry(file.id.clone())
+                .entry(id.clone())
                 .or_insert(Picture::Waiting);
             if matches!(picture, Picture::Waiting) && self.pictures.busy < LINES {
                 *picture = Picture::Loading;
                 self.pictures.busy += 1;
-                let width = (size(file)[0] * SHARPNESS).min(file.width as f32).ceil();
-                service.picture(
-                    account.token.clone(),
-                    file.id.clone(),
-                    file.url.clone(),
-                    width as u32,
-                );
+                service.picture(account.token.clone(), id, url, width);
             }
         }
     }

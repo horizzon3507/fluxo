@@ -202,6 +202,18 @@ impl State {
         if let Some(chat) = &self.chat
             && let Some(page) = chat.page()
         {
+            // Queue visible stickers before offscreen message authors so a long chat history
+            // cannot crowd out stickers currently on screen.
+            let count = page.messages.len();
+            let end = (chat.rows.end + 4).min(count);
+            let start = chat.rows.start.saturating_sub(5).min(end);
+            for message in &page.messages[start..end] {
+                for sticker in &message.stickers {
+                    if let Some(asset) = crate::embeds::sticker_asset(sticker) {
+                        push(asset);
+                    }
+                }
+            }
             for message in page.messages.iter().rev() {
                 if let Some(asset) = person_asset(&message.author) {
                     push(asset);

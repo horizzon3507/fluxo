@@ -11,7 +11,9 @@ use jiff::{Timestamp, ZonedDateTime, civil::Date, tz::TimeZone};
 use rune::{El, Link, Span, Tx, col, el, memo, rich, row, text};
 use rune_kit::Kit;
 
-use crate::{app::State, avatars, chat::find_channel, compose, home, pictures, prefs::Density};
+use crate::{
+    app::State, avatars, chat::find_channel, compose, embeds, home, pictures, prefs::Density,
+};
 
 #[cfg(test)]
 std::thread_local! {
@@ -86,6 +88,10 @@ fn row_version(
                         )
                     });
                 target.hash(&mut h);
+            } else if run.kind == RunKind::Time && run.text == "R" {
+                let formatted =
+                    embeds::format_timestamp(&run.target, &run.text, Timestamp::now(), &s.zone);
+                formatted.hash(&mut h);
             }
             if run.kind == RunKind::Emoji && !run.target.is_empty() {
                 s.avatars
@@ -103,6 +109,23 @@ fn row_version(
     }
     for file in &message.files {
         s.pictures.version(&file.id).hash(&mut h);
+    }
+    for embed in &message.embeds {
+        if let Some(media) = &embed.image {
+            s.pictures
+                .version(&embeds::media_key(&media.url))
+                .hash(&mut h);
+        }
+        if let Some(thumb) = &embed.thumbnail {
+            s.pictures
+                .version(&embeds::media_key(&thumb.url))
+                .hash(&mut h);
+        }
+    }
+    for sticker in &message.stickers {
+        s.avatars
+            .version(embeds::sticker_asset(sticker).as_ref())
+            .hash(&mut h);
     }
     s.avatars
         .version(avatars::person_asset(&message.author).as_ref())
@@ -184,7 +207,21 @@ fn build(
     for file in &message.files {
         words = words.child(pictures::view(s, message, file, k));
     }
-    if message.blocks.is_empty() && message.files.is_empty() {
+    for (i, embed) in message.embeds.iter().enumerate() {
+        words = words.child(embeds::embed_view(s, embed, i, k));
+    }
+    if !message.stickers.is_empty() {
+        let mut shelf = row().gap(8.0).items_end();
+        for (i, sticker) in message.stickers.iter().enumerate() {
+            shelf = shelf.child(embeds::sticker_view(s, sticker, i, k));
+        }
+        words = words.child(shelf);
+    }
+    if message.blocks.is_empty()
+        && message.files.is_empty()
+        && message.embeds.is_empty()
+        && message.stickers.is_empty()
+    {
         words = words.child(faint(
             "O fluxer-red ainda não mostra o que há nesta mensagem.",
             k,
@@ -522,6 +559,14 @@ fn text_runs(s: &State, message: &Message, runs: &[Run], full: bool, k: &Kit) ->
                 }
                 None => words.push_str("#canal desconhecido"),
             },
+            RunKind::Time => {
+                words.push_str(&embeds::format_timestamp(
+                    &run.target,
+                    &run.text,
+                    Timestamp::now(),
+                    &s.zone,
+                ));
+            }
             _ => words.push_str(&run.text),
         }
         let range = start..words.len();
@@ -543,6 +588,12 @@ fn text_runs(s: &State, message: &Message, runs: &[Run], full: bool, k: &Kit) ->
         }
         match run.kind {
             RunKind::Plain | RunKind::Emoji => {}
+            RunKind::Time => {
+                style = style.bg(k.c.bg_deep, 3.0);
+                if let Some(tip) = embeds::format_tooltip(&run.target, &s.zone) {
+                    links.push(Link::new(range, String::new()).help(tip));
+                }
+            }
             RunKind::Link => {
                 style = style.color(k.c.text_accent);
                 style.underline = Some(k.c.text_accent);
