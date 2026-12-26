@@ -222,6 +222,11 @@ impl State {
                 }
             }
         }
+        for person in self.desk.reactors_people() {
+            if let Some(asset) = person_asset(person) {
+                push(asset);
+            }
+        }
         if let Some(community) = open_community {
             for emoji in &community.emojis {
                 push(Asset::Emoji {

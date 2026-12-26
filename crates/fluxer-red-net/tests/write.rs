@@ -178,6 +178,37 @@ fn a_reaction_comes_back_as_an_event() {
     let added = read(&react(&emoji, &id, true).unwrap());
     assert_eq!(added["d"]["emoji"], json!({ "name": "bolo", "id": "9" }));
     assert!(react(&emoji, "1", true).is_err());
+
+    // Listing who reacted returns the reacting users, and removing another user's reaction works.
+    mock.react("103", &id, "❤️", true);
+    let heart = Emoji {
+        name: "❤️".into(),
+        id: String::new(),
+    };
+    let people = instance
+        .reaction_users(&token, "103", &id, &heart, None)
+        .unwrap();
+    assert_eq!(people.len(), 1);
+    assert_eq!(people[0].id, "2");
+    assert_eq!(people[0].name, "Bia");
+
+    // Paging after the last returned user returns an empty second page.
+    assert!(
+        instance
+            .reaction_users(&token, "103", &id, &heart, Some("2"))
+            .unwrap()
+            .is_empty()
+    );
+
+    instance
+        .remove_reaction(&token, "103", &id, &heart, "2")
+        .unwrap();
+    assert!(
+        instance
+            .reaction_users(&token, "103", &id, &heart, None)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]

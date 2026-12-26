@@ -793,3 +793,123 @@ fn custom_server_emojis_render_as_images_in_messages_and_reactions() {
     assert!(rt.find("emoji-3-9-1").is_some());
     assert!(rt.find("reaction-emoji-3-9").is_some());
 }
+
+#[test]
+fn picker_searches_standard_and_server_emojis_and_accepts_any_unicode() {
+    let mut rt = start("chat");
+    press(&mut rt, "more-3");
+    press(&mut rt, "react");
+    assert!(rt.find("reaction-search").is_some());
+    assert!(rt.find("react-server-9").is_some());
+    assert!(rt.find("react-server-10").is_some());
+
+    // Searching filters both server and standard emojis.
+    rt.update(|s, _| super::reactions::open_picker_with_query(s, "3", "bolo"));
+    settle(&mut rt);
+    assert!(rt.find("react-server-10").is_some());
+    assert!(rt.find("react-server-9").is_none());
+    assert!(rt.find("react-0").is_none());
+
+    // Selecting a server emoji adds it optimistically with its custom ID.
+    press(&mut rt, "react-server-10");
+    assert!(rt.state.desk.reactions.is_busy("3", "bolo"));
+    let msg = rt.state.message("3").unwrap();
+    assert!(
+        msg.reactions
+            .iter()
+            .any(|r| r.name == "bolo" && r.id == "10" && r.mine)
+    );
+
+    // Any Unicode emoji typed in the search field can be used directly.
+    rt.update(|s, _| super::reactions::open_picker_with_query(s, "3", "🦖"));
+    settle(&mut rt);
+    assert!(rt.find("react-custom-unicode").is_some());
+    press(&mut rt, "react-custom-unicode");
+    assert!(rt.state.desk.reactions.is_busy("3", "🦖"));
+    let msg = rt.state.message("3").unwrap();
+    assert!(
+        msg.reactions
+            .iter()
+            .any(|r| r.name == "🦖" && r.id.is_empty() && r.mine)
+    );
+}
+
+#[test]
+fn reactors_dialog_shows_who_reacted_and_gates_removal_by_moderator_permission() {
+    let people = || {
+        vec![
+            fluxer_red_net::Person {
+                id: "1".into(),
+                name: "Marina".into(),
+                avatar: "ava-marina".into(),
+            },
+            fluxer_red_net::Person {
+                id: "2".into(),
+                name: "Bia".into(),
+                avatar: "ava-bia".into(),
+            },
+        ]
+    };
+    let party = fluxer_red_net::Emoji {
+        name: "🎉".into(),
+        id: String::new(),
+    };
+
+    // Regular member: sees who reacted and can remove only their own reaction.
+    let mut rt = start("chat");
+    press(&mut rt, "reactors-3");
+    assert!(rt.state.desk.reactions.is_inspecting("3"));
+    rt.update(|s, _| s.on_reactors("102", "3", &party, None, Ok(people())));
+    settle(&mut rt);
+    assert!(rt.find("reactor-1").is_some());
+    assert!(rt.find("reactor-2").is_some());
+    assert!(rt.find("remove-reaction-1").is_some());
+    assert!(rt.find("remove-reaction-2").is_none());
+
+    // Removing own reaction updates count and removes self from the dialog immediately.
+    press(&mut rt, "remove-reaction-1");
+    assert!(rt.find("reactor-1").is_none());
+    let msg = rt.state.message("3").unwrap();
+    let r = msg.reactions.iter().find(|r| r.name == "🎉").unwrap();
+    assert_eq!(r.count, 11);
+    assert!(!r.mine);
+
+    // Moderator: can remove both own and another user's reaction, rolling back on refusal.
+    let mut rt = start("chat-moderator");
+    // Close the pre-opened action menu first, then open "Quem reagiu".
+    rt.update(|s, _| s.desk.menu = None);
+    settle(&mut rt);
+    press(&mut rt, "reactors-3");
+    rt.update(|s, _| s.on_reactors("102", "3", &party, None, Ok(people())));
+    settle(&mut rt);
+    assert!(rt.find("remove-reaction-1").is_some());
+    assert!(rt.find("remove-reaction-2").is_some());
+
+    press(&mut rt, "remove-reaction-2");
+    assert!(rt.find("reactor-2").is_none());
+    let msg = rt.state.message("3").unwrap();
+    assert_eq!(
+        msg.reactions.iter().find(|r| r.name == "🎉").unwrap().count,
+        11
+    );
+
+    // Refusal rolls back both the reaction count and Bia's entry.
+    let write = Write::RemoveReaction {
+        id: "3".into(),
+        emoji: party.clone(),
+        user: "2".into(),
+    };
+    let forbidden = NetError::Api {
+        status: 403,
+        code: "MISSING_PERMISSIONS".into(),
+        retry_after: None,
+    };
+    rt.update(|s, _| s.on_written("102", &write, Err(forbidden)));
+    settle(&mut rt);
+    assert!(rt.find("reactor-2").is_some());
+    let msg = rt.state.message("3").unwrap();
+    assert_eq!(
+        msg.reactions.iter().find(|r| r.name == "🎉").unwrap().count,
+        12
+    );
+}

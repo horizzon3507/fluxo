@@ -440,6 +440,34 @@ pub fn spec() -> AppSpec<State> {
                 s.chat = Some(sample_chat(chat::samples()));
                 compose::sample_menu(s, "3");
             }),
+            ("chat-reactors", |s| {
+                let mut places = directory();
+                places.communities[0].channels[2].can_delete = true;
+                signed_in(s, "Marina", true, Link::Live(places));
+                s.home.open(Some("10".into()), "102".into());
+                s.desk.open("102");
+                s.chat = Some(sample_chat(chat::samples()));
+                compose::sample_reactors(
+                    s,
+                    "3",
+                    fluxer_red_net::Emoji {
+                        name: "🎉".into(),
+                        id: String::new(),
+                    },
+                    vec![
+                        Person {
+                            id: "1".into(),
+                            name: "Marina".into(),
+                            avatar: "ava-marina".into(),
+                        },
+                        Person {
+                            id: "2".into(),
+                            name: "Bia".into(),
+                            avatar: "ava-bia".into(),
+                        },
+                    ],
+                );
+            }),
             ("unread", |s| {
                 let mut places = directory();
                 let channels = &mut places.communities[0].channels;

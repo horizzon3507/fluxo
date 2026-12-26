@@ -12,7 +12,9 @@ use fluxer_red_net::{
     Attachment, Block, BlockKind, Draft, Message, NetError, Run, RunKind, Transfer,
 };
 use jiff::Timestamp;
-pub use reactions::{sample as sample_reactions, view as reactions};
+pub use reactions::{
+    open_reactors as sample_reactors, sample as sample_reactions, view as reactions,
+};
 use rune::{Color, El, Icon, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Dialog, IconButton, IconButtonVariant, Kit, Menu, MenuItem, TextArea,
@@ -150,6 +152,10 @@ impl Desk {
         Some(&out.draft.nonce)
     }
 
+    pub fn reactors_people(&self) -> &[fluxer_red_net::Person] {
+        self.reactions.reactors_people()
+    }
+
     /// Hashes everything in `Desk` that affects how one message row is drawn.
     pub fn hash_message_state(&self, id: &str, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
@@ -227,10 +233,13 @@ impl State {
         message::is_normal(message) && self.me() == Some(&message.author.id)
     }
 
+    pub(super) fn can_moderate(&self) -> bool {
+        self.open_channel().is_some_and(|c| c.can_delete)
+    }
+
     /// Whether the account can delete this message: its own, or any normal message as a moderator.
     fn can_delete(&self, message: &Message) -> bool {
-        self.is_mine(message)
-            || (message::is_normal(message) && self.open_channel().is_some_and(|c| c.can_delete))
+        self.is_mine(message) || (message::is_normal(message) && self.can_moderate())
     }
 
     fn message(&self, id: &str) -> Option<&Message> {
@@ -570,7 +579,10 @@ impl State {
                     message.edited = prev.edited;
                 }
             }
-            Write::React { id, emoji, .. } => self.on_reacted(channel, id, emoji, &result),
+            Write::React { id, emoji, .. } => self.on_reacted(channel, id, emoji, None, &result),
+            Write::RemoveReaction { id, emoji, user } => {
+                self.on_reacted(channel, id, emoji, Some(user), &result)
+            }
             Write::Delete { id } => {
                 let mut restore = None;
                 if let Some(deletion) = &mut self.desk.deletion
@@ -922,6 +934,16 @@ pub fn overlays(s: &State, k: &Kit, layer: &mut Vec<El>) {
                 .key("react")
                 .on_select_tx(move |s: &mut State, tx: &mut Tx| s.choose_reaction(&reacted, tx)),
         );
+        if let Some(first) = message.reactions.first() {
+            let inspected = id();
+            let first_emoji = fluxer_red_net::Emoji {
+                name: first.name.clone(),
+                id: first.id.clone(),
+            };
+            menu = menu.item(MenuItem::new("Quem reagiu").key("reactors").on_select(
+                move |s: &mut State| s.inspect_reactions(&inspected, first_emoji.clone()),
+            ));
+        }
         if s.is_mine(message) {
             let edited = id();
             menu = menu.item(
