@@ -220,6 +220,11 @@ impl State {
                 pinned,
                 ok,
             } => self.on_pin_changed(channel, id, pinned, ok),
+            FileNews::Profile {
+                user,
+                community,
+                result,
+            } => self.on_profile(&user, community.as_deref(), *result),
         }
     }
 

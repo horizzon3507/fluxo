@@ -6,7 +6,10 @@ use fluxer_red_net::{Asset, Channel, Focus, MemberRow, Members};
 use rune::{El, GrowthSpec, Icon, ScrollAnchor, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, shell::PaneState};
 
-use crate::{app::State, avatars, chat::find_channel, home, login, message, session::Session};
+use crate::{
+    app::State, avatars, chat::find_channel, home, login, message, profile::ProfileSeed,
+    session::Session,
+};
 
 static PEOPLE: Icon = Icon {
     name: "fluxer-red-people",
@@ -444,8 +447,23 @@ fn person(
     } else {
         avatars::role_color(color, k)
     };
+    let key = format!("person-{id}");
+    let community = s
+        .directory()
+        .and_then(|d| s.home.community(d))
+        .map(|c| c.id.clone());
+    let seed = ProfileSeed {
+        user_id: id.to_owned(),
+        community,
+        name: name.to_owned(),
+        username: None,
+        avatar: asset.clone(),
+        status: status.map(str::to_owned),
+        color,
+        focus_return: Some(key.clone()),
+    };
     let mut line = row()
-        .key(format!("person-{id}"))
+        .key(key)
         .w_full()
         .h(ROW)
         .px(16.0)
@@ -453,6 +471,9 @@ fn person(
         .items_center()
         .role("listitem")
         .label(status.map_or_else(|| name.to_owned(), |_| format!("{name}, {word}")))
+        .focusable(true)
+        .focus_ring(2.0, -2.0, k.c.border_focus)
+        .on_press(move |s: &mut State, _: &mut Tx| s.open_profile(seed.clone()))
         .child(avatars::face(s, asset, name, 24.0, k));
     if status.is_some() {
         let dot = row().w(8.0).h(8.0).radius(4.0).shrink_by(0.0).a11y_hidden();

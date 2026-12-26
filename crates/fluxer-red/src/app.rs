@@ -19,6 +19,7 @@ use crate::{
     people::{self, People},
     pictures::{self, Pictures},
     prefs::{Density, FontSize, Store},
+    profile::{self, ProfileCard},
     service::{Service, Write},
     session::{Account, Answer, Effect, Event, Link, Problem, Session},
     settings::{self, Settings, Tab},
@@ -38,6 +39,7 @@ pub struct State {
     pub avatars: Avatars,
     pub pins: crate::pins::Pins,
     pub autocomplete: crate::autocomplete::Autocomplete,
+    pub profile: Option<ProfileCard>,
     pub zone: TimeZone,
     pub prefs: Store,
     pub settings: Settings,
@@ -63,6 +65,7 @@ impl State {
             avatars: Avatars::default(),
             pins: crate::pins::Pins::default(),
             autocomplete: crate::autocomplete::Autocomplete::default(),
+            profile: None,
             zone: TimeZone::system(),
             prefs: Store::loaded(),
             settings: Settings::default(),
@@ -135,6 +138,7 @@ impl State {
             self.own = None;
             self.pins.clear();
             self.autocomplete.reset();
+            self.profile = None;
         }
         for effect in effects {
             if let Effect::Open(page) = &effect {
@@ -335,6 +339,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         pictures::overlay(s, &k, cx, &mut layer);
         crate::pins::overlay(s, &k, &mut layer);
         settings::overlay(s, &k, &mut layer);
+        profile::overlays(s, &k, &mut layer);
         return rune_kit::root(page, layer);
     }
     login::view(s, &k)
@@ -466,6 +471,12 @@ pub fn spec() -> AppSpec<State> {
                 in_channel(s);
                 s.chat = Some(sample_chat(chat::samples()));
                 people::sample(s, true);
+            }),
+            ("profile", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                people::sample(s, false);
+                profile::sample(s);
             }),
             ("chat-deleting", |s| {
                 in_channel(s);

@@ -15,7 +15,7 @@ use std::{
 
 use fluxer_red_net::{
     Ask, Asset, Attachment, Change, Draft, Emoji, End, Focus, Handoff, HandoffStatus, Instance,
-    Message, NetError, News, Notice, Pace, Person, RoomNews, Secret, Transfer, Watch,
+    Message, NetError, News, Notice, Pace, Person, Profile, RoomNews, Secret, Transfer, Watch,
 };
 use rune::{
     credentials::Credentials,
@@ -94,6 +94,12 @@ pub enum FileNews {
         id: String,
         pinned: bool,
         ok: bool,
+    },
+    /// A person's profile loaded from the server.
+    Profile {
+        user: String,
+        community: Option<String>,
+        result: Box<Result<Profile, NetError>>,
     },
 }
 
@@ -283,6 +289,19 @@ impl Service {
         });
     }
 
+    /// Fetches a person's profile, optionally in the context of one community.
+    pub fn profile(&self, token: Secret, user: String, community: Option<String>) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("profile", move || {
+            let result = work.call(|server| server.profile(&token, &user, community.as_deref()));
+            files(FileNews::Profile {
+                user,
+                community,
+                result: Box::new(result),
+            });
+        });
+    }
+
     /// Finds the address that opens a file in a browser.
     pub fn address(&self, token: Secret, id: String, url: String) {
         let (work, files) = (self.work.clone(), self.files.clone());
@@ -430,6 +449,14 @@ impl Work {
     }
 
     fn file<T>(&self, ask: impl FnOnce(&Instance) -> Result<T, NetError>) -> Option<T> {
+        let result = self.call(ask);
+        if let Err(error) = &result {
+            eprintln!("fluxer-red: can't read a file: {error}");
+        }
+        result.ok()
+    }
+
+    fn call<T>(&self, ask: impl FnOnce(&Instance) -> Result<T, NetError>) -> Result<T, NetError> {
         let server = || self.server.lock().unwrap_or_else(|e| e.into_inner());
         let known = server().clone();
         let result = known
@@ -438,12 +465,11 @@ impl Work {
                 *server() = Some(instance.clone());
                 ask(&instance)
             });
-        if let Err(error) = &result {
-            eprintln!("fluxer-red: can't read a file: {error}");
+        if result.is_err() {
             // The server can have moved.
             *server() = None;
         }
-        result.ok()
+        result
     }
 
     fn ask_room(&self, ask: Ask) {
