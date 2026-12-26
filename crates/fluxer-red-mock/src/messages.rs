@@ -401,13 +401,31 @@ pub(crate) fn api(
             if !list.is_some_and(|list| list.iter().any(|m| m["id"] == *id)) {
                 return (404, json!({ "code": "UNKNOWN_MESSAGE" }));
             }
+            let after = query
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .find(|(k, _)| *k == "after")
+                .map(|(_, v)| v);
+            let limit = query
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .find(|(k, _)| *k == "limit")
+                .and_then(|(_, v)| v.parse::<usize>().ok())
+                .unwrap_or(100)
+                .clamp(1, 100);
             let key = (channel.to_owned(), (*id).to_owned(), emoji_key(&emoji));
-            let users: Vec<Value> = state
+            let all = state
                 .messages
                 .reactors
                 .get(&key)
-                .into_iter()
-                .flatten()
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let start = after
+                .and_then(|id| all.iter().position(|u| u == id).map(|i| i + 1))
+                .unwrap_or(0);
+            let users: Vec<Value> = all[start..]
+                .iter()
+                .take(limit)
                 .map(|uid| person_by_id(uid))
                 .collect();
             (200, json!(users))

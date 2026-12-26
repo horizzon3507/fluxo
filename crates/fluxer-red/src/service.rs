@@ -80,6 +80,7 @@ pub enum FileNews {
         channel: String,
         message: String,
         emoji: Emoji,
+        after: Option<String>,
         people: Result<Vec<Person>, NetError>,
     },
 }
@@ -279,16 +280,25 @@ impl Service {
         });
     }
 
-    /// Lists who reacted to a message with one emoji.
-    pub fn reaction_users(&self, token: Secret, channel: String, message: String, emoji: Emoji) {
+    /// Lists who reacted to a message with one emoji, optionally paging after a user ID.
+    pub fn reaction_users(
+        &self,
+        token: Secret,
+        channel: String,
+        message: String,
+        emoji: Emoji,
+        after: Option<String>,
+    ) {
         let (work, files) = (self.work.clone(), self.files.clone());
         spawn("reaction users", move || {
-            let people = Instance::discover(&work.address)
-                .and_then(|server| server.reaction_users(&token, &channel, &message, &emoji));
+            let people = Instance::discover(&work.address).and_then(|server| {
+                server.reaction_users(&token, &channel, &message, &emoji, after.as_deref())
+            });
             files(FileNews::Reactors {
                 channel,
                 message,
                 emoji,
+                after,
                 people,
             });
         });

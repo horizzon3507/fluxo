@@ -185,17 +185,27 @@ fn a_reaction_comes_back_as_an_event() {
         name: "❤️".into(),
         id: String::new(),
     };
-    let people = instance.reaction_users(&token, "103", &id, &heart).unwrap();
+    let people = instance
+        .reaction_users(&token, "103", &id, &heart, None)
+        .unwrap();
     assert_eq!(people.len(), 1);
     assert_eq!(people[0].id, "2");
     assert_eq!(people[0].name, "Bia");
+
+    // Paging after the last returned user returns an empty second page.
+    assert!(
+        instance
+            .reaction_users(&token, "103", &id, &heart, Some("2"))
+            .unwrap()
+            .is_empty()
+    );
 
     instance
         .remove_reaction(&token, "103", &id, &heart, "2")
         .unwrap();
     assert!(
         instance
-            .reaction_users(&token, "103", &id, &heart)
+            .reaction_users(&token, "103", &id, &heart, None)
             .unwrap()
             .is_empty()
     );

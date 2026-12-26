@@ -142,6 +142,7 @@ const COLUMNS: usize = 8;
 const SIZE: f32 = 32.0;
 const PICKER: &str = "reactions";
 const SEARCH_FIELD: &str = "reaction-search";
+const REACTORS_PAGE: usize = 100;
 
 #[derive(Default)]
 pub struct Reactions {
@@ -173,6 +174,8 @@ pub(crate) struct ReactorsView {
     pub(crate) message: String,
     pub(crate) selected: Emoji,
     pub(crate) loading: bool,
+    pub(crate) loading_more: bool,
+    pub(crate) has_more: bool,
     pub(crate) people: Vec<Person>,
     pub(crate) failed: Option<Refusal>,
 }
@@ -280,11 +283,34 @@ impl State {
             message: id.to_owned(),
             selected: emoji.clone(),
             loading: true,
+            loading_more: false,
+            has_more: false,
             people: Vec::new(),
             failed: None,
         });
         if let (Some(service), Session::SignedIn { account, .. }) = (&self.service, &self.session) {
-            service.reaction_users(account.token.clone(), channel, id.to_owned(), emoji);
+            service.reaction_users(account.token.clone(), channel, id.to_owned(), emoji, None);
+        }
+    }
+
+    pub(super) fn load_more_reactors(&mut self) {
+        let Some(view) = &mut self.desk.reactions.reactors else {
+            return;
+        };
+        if view.loading || view.loading_more || !view.has_more {
+            return;
+        }
+        let Some(after) = view.people.last().map(|p| p.id.clone()) else {
+            return;
+        };
+        view.loading_more = true;
+        let (channel, message, emoji) = (
+            view.channel.clone(),
+            view.message.clone(),
+            view.selected.clone(),
+        );
+        if let (Some(service), Session::SignedIn { account, .. }) = (&self.service, &self.session) {
+            service.reaction_users(account.token.clone(), channel, message, emoji, Some(after));
         }
     }
 
@@ -297,6 +323,7 @@ impl State {
         channel: &str,
         message: &str,
         emoji: &Emoji,
+        after: Option<&str>,
         people: Result<Vec<Person>, NetError>,
     ) {
         let Some(view) = &mut self.desk.reactions.reactors else {
@@ -306,9 +333,19 @@ impl State {
             return;
         }
         view.loading = false;
+        view.loading_more = false;
         match people {
             Ok(list) => {
-                view.people = list;
+                view.has_more = list.len() >= REACTORS_PAGE;
+                if after.is_some() {
+                    for person in list {
+                        if !view.people.iter().any(|p| p.id == person.id) {
+                            view.people.push(person);
+                        }
+                    }
+                } else {
+                    view.people = list;
+                }
                 view.failed = None;
                 self.show_avatars();
             }
@@ -998,6 +1035,20 @@ fn reactors_overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
             }
             list = list.child(item);
         }
+        if view.has_more {
+            list = list.child(
+                Button::new(if view.loading_more {
+                    "Carregando…"
+                } else {
+                    "Carregar mais"
+                })
+                .variant(ButtonVariant::Ghost)
+                .disabled(view.loading_more)
+                .on_press(|s: &mut State, _: &mut Tx| s.load_more_reactors())
+                .build(k)
+                .key("reactors-more"),
+            );
+        }
         body = body.child(list);
     }
 
@@ -1126,6 +1177,8 @@ pub fn open_reactors(s: &mut State, message: &str, emoji: Emoji, people: Vec<Per
         message: message.to_owned(),
         selected: emoji,
         loading: false,
+        loading_more: false,
+        has_more: false,
         people,
         failed: None,
     });

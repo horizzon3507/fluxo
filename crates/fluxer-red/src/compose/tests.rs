@@ -859,7 +859,7 @@ fn reactors_dialog_shows_who_reacted_and_gates_removal_by_moderator_permission()
     let mut rt = start("chat");
     press(&mut rt, "reactors-3");
     assert!(rt.state.desk.reactions.is_inspecting("3"));
-    rt.update(|s, _| s.on_reactors("102", "3", &party, Ok(people())));
+    rt.update(|s, _| s.on_reactors("102", "3", &party, None, Ok(people())));
     settle(&mut rt);
     assert!(rt.find("reactor-1").is_some());
     assert!(rt.find("reactor-2").is_some());
@@ -880,7 +880,7 @@ fn reactors_dialog_shows_who_reacted_and_gates_removal_by_moderator_permission()
     rt.update(|s, _| s.desk.menu = None);
     settle(&mut rt);
     press(&mut rt, "reactors-3");
-    rt.update(|s, _| s.on_reactors("102", "3", &party, Ok(people())));
+    rt.update(|s, _| s.on_reactors("102", "3", &party, None, Ok(people())));
     settle(&mut rt);
     assert!(rt.find("remove-reaction-1").is_some());
     assert!(rt.find("remove-reaction-2").is_some());

@@ -123,18 +123,24 @@ impl Instance {
         Ok(frame(event, &data))
     }
 
-    /// Lists the people who reacted to a message with `emoji`.
+    /// Lists the people who reacted to a message with `emoji`, optionally paging after a user ID.
     pub fn reaction_users(
         &self,
         token: &Secret,
         channel: &str,
         id: &str,
         emoji: &Emoji,
+        after: Option<&str>,
     ) -> Result<Vec<Person>, NetError> {
         let name = emoji_part(emoji);
-        let url = self.url(&format!(
-            "/channels/{channel}/messages/{id}/reactions/{name}?limit=100"
-        ));
+        let path = match after {
+            Some(after) if !after.is_empty() => format!(
+                "/channels/{channel}/messages/{id}/reactions/{name}?limit=100&after={}",
+                escape(after)
+            ),
+            _ => format!("/channels/{channel}/messages/{id}/reactions/{name}?limit=100"),
+        };
+        let url = self.url(&path);
         let raw: Vec<WireReactor> = self.http.json(Method::GET, &url, Some(token), None)?;
         Ok(raw
             .into_iter()
