@@ -119,7 +119,7 @@ pub fn set_permissions(mut channels: Vec<Channel>, community: Community, me: str
         let perms = channel_permissions(community, channel, me, now)
         channel.can_write = (perms & SEND_MESSAGES) != 0
         channel.can_delete = (perms & MANAGE_MESSAGES) != 0 && mfa_ok
-        channel.can_pin = (perms & PIN_MESSAGES) != 0 && mfa_ok
+        channel.can_pin = (perms & PIN_MESSAGES) != 0
         channel.overwrites = Vec.new()
     }
 }
