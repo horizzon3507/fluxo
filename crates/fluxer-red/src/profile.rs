@@ -530,7 +530,12 @@ mod tests {
         let mut rt = scene("chat-people");
         press(&mut rt, "person-2");
         rt.update(|s, _| {
-            s.on_profile("1", "2", Some("10"), Err(NetError::Unreachable(String::new())));
+            s.on_profile(
+                "1",
+                "2",
+                Some("10"),
+                Err(NetError::Unreachable(String::new())),
+            );
         });
         rt.frame(1.0 / 60.0);
         assert!(rt.find("profile-failed").is_some());
