@@ -85,6 +85,12 @@ test "threads follow their parent and inherit its send in threads permission" {
     assert ids(arranged(g.directory, g.reads).communities[0].channels) == "20 21 "
 }
 
+test "threads under media channels appear in the directory" {
+    let g = new_gateway()
+    assert receive(mut g, b"{\"op\":0,\"s\":1,\"t\":\"READY\",\"d\":{\"session_id\":\"abc\",\"guilds\":[{\"id\":\"1\",\"channels\":[{\"id\":\"20\",\"type\":16}],\"threads\":[{\"id\":\"30\",\"type\":11,\"parent_id\":\"20\"}]}]}}", 0)? == .Ready
+    assert ids(arranged(g.directory, g.reads).communities[0].channels) == "30 "
+}
+
 test "a message moves its conversation to the top" {
     let g = new_gateway()
     assert receive(mut g, b"{\"op\":0,\"s\":1,\"t\":\"READY\",\"d\":{\"session_id\":\"abc\",\"guilds\":[],\"private_channels\":[{\"id\":\"5\",\"type\":1,\"last_message_id\":\"90\",\"recipients\":[{\"id\":\"2\",\"username\":\"bia\",\"global_name\":\"Bia\"}]},{\"id\":\"6\",\"type\":3,\"last_message_id\":\"100\",\"recipients\":[{\"id\":\"3\",\"username\":\"caio\",\"global_name\":null}]}]}}", 0)? == .Ready

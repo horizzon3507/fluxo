@@ -253,7 +253,8 @@ priv fn newest(channel: Channel) -> str {
 
 priv fn add_group(sorted: Vec<Channel>, parent: str, mut out: Vec<Channel>) {
     for i in 0..sorted.len() {
-        if sorted[i].parent == parent && (is_text(sorted[i].kind) || sorted[i].kind == 15) {
+        let kind = sorted[i].kind
+        if sorted[i].parent == parent && (is_text(kind) || kind == 15 || kind == 16) {
             if is_text(sorted[i].kind) { out.push(sorted[i].clone()) }
             for j in 0..sorted.len() {
                 if is_thread(sorted[j].kind) && sorted[j].parent == sorted[i].id {
