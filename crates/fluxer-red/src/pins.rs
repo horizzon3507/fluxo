@@ -124,7 +124,7 @@ impl State {
 
     /// Whether the signed-in account can pin/unpin messages in the open channel.
     pub fn can_manage_pins(&self) -> bool {
-        self.open_channel().is_some_and(|ch| ch.can_delete)
+        self.open_channel().is_some_and(|ch| ch.can_pin)
     }
 }
 

@@ -688,6 +688,7 @@ fn directory() -> Directory {
         mentions: 0,
         can_write: true,
         can_delete: false,
+        can_pin: false,
     };
     let direct = |id: &str, kind, people: &[(&str, &str, &str)]| Channel {
         people: people
