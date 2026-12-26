@@ -89,6 +89,7 @@ impl State {
     }
 
     pub fn open_friends(&mut self, tx: &mut Tx) {
+        self.note_covered();
         self.home.go_to(None);
         self.social.friends_open = true;
         self.social.notice = None;
