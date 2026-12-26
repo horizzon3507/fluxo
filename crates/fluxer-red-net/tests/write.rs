@@ -219,6 +219,49 @@ fn writing_is_told_to_the_channel() {
 }
 
 #[test]
+fn thread_accepts_a_reply_with_the_feature_header() {
+    let (mock, instance, token) = open();
+    let id = mock.say("106", "Tudo bem?");
+    let frame = instance
+        .send(
+            &token,
+            "106",
+            &draft("a", "Sim", Some(&id)),
+            &Transfer::default(),
+            || (),
+        )
+        .unwrap();
+    assert_eq!(read(&frame)["d"]["referenced_message"]["id"], id);
+}
+
+#[test]
+fn favorites_list_messages_across_channels_and_remove_them() {
+    let (mock, instance, token) = open();
+    let a = mock.say("102", "Primeira");
+    let b = mock.say("106", "Resposta no tópico");
+    instance.set_saved(&token, "102", &a, true).unwrap();
+    instance.set_saved(&token, "106", &b, true).unwrap();
+    let page = instance.saved_messages(&token, "1", None).unwrap();
+    assert_eq!(page.entries.len(), 2);
+    let first = page.entries[0].1.as_ref().unwrap();
+    assert_eq!(first.channel_id, "106");
+    assert_eq!(first.message.source, "Resposta no tópico");
+    instance.set_saved(&token, "106", &b, false).unwrap();
+    let page = instance.saved_messages(&token, "1", None).unwrap();
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].0, a);
+    mock.refuse(Some((
+        200,
+        json!([{"message_id":b,"status":"missing_permissions","message":null},
+            {"message_id":a,"status":"available","message":{"id":a,"channel_id":"102","author":{"id":"1","username":"ana"},"content":"Primeira","timestamp":"2026-01-01T00:00:00Z","type":0}}]),
+    )));
+    let page = instance.saved_messages(&token, "1", None).unwrap();
+    assert_eq!(page.entries[0].0, b);
+    assert!(page.entries[0].1.is_none());
+    assert_eq!(page.entries[1].1.as_ref().unwrap().message.id, a);
+}
+
+#[test]
 fn search_pages_stay_in_channel_and_keep_newest_first() {
     use fluxer_red_net::{SearchOutcome, SearchQuery, SearchScope};
     let (mock, instance, token) = open();

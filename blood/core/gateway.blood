@@ -75,7 +75,7 @@ priv struct ReadyFrame { priv d: Ready }
 priv struct Properties { priv os: str, priv browser: str, priv device: str }
 
 @derive(std.Json)
-priv struct Identify { priv token: str, priv properties: Properties }
+priv struct Identify { priv token: str, priv properties: Properties, priv flags: u64 }
 
 @derive(std.Json)
 priv struct IdentifyFrame { priv op: u64, priv d: Identify }
@@ -214,6 +214,7 @@ pub fn hail(gateway: Gateway, token: str, os: str) -> str {
         op: 2
         d: Identify {
             token: token.clone()
+            flags: 4 // CHANNEL_THREADS
             properties: Properties { os: os.clone(), browser: "fluxer-red", device: "desktop" }
         }
     })

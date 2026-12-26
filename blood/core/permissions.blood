@@ -22,6 +22,8 @@ pub struct WireOverwrite {
 pub const ADMINISTRATOR: u64 = 8
 pub const VIEW_CHANNEL: u64 = 1024
 pub const SEND_MESSAGES: u64 = 2048
+priv const SEND_MESSAGES_IN_THREADS: u64 = 274877906944
+priv const MANAGE_THREADS: u64 = 17179869184
 pub const MANAGE_MESSAGES: u64 = 8192
 pub const READ_MESSAGE_HISTORY: u64 = 65536
 pub const PIN_MESSAGES: u64 = 2251799813685248
@@ -118,6 +120,13 @@ pub fn set_permissions(mut channels: Vec<Channel>, community: Community, me: str
     for channel in mut channels {
         let perms = channel_permissions(community, channel, me, now)
         channel.can_write = (perms & SEND_MESSAGES) != 0
+        if is_thread(channel.kind) {
+            perms = 0
+            if find_channel(community.channels, channel.parent) is Some(at) {
+                perms = channel_permissions(community, community.channels[at], me, now)
+            }
+            channel.can_write = (perms & SEND_MESSAGES_IN_THREADS) != 0 && (!channel.locked || (perms & MANAGE_THREADS) != 0)
+        }
         channel.can_delete = (perms & MANAGE_MESSAGES) != 0 && mfa_ok
         channel.can_pin = (perms & PIN_MESSAGES) != 0
         channel.overwrites = Vec.new()

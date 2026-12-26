@@ -975,6 +975,20 @@ pub fn overlays(s: &State, k: &Kit, layer: &mut Vec<El>) {
                 s.desk.menu = None;
             },
         ));
+        let favorite = id();
+        menu = menu.item(
+            MenuItem::new("Salvar nos favoritos")
+                .key("save-favorite")
+                .on_select(move |s: &mut State| {
+                    s.close_menu();
+                    if let Some(chat) = &s.chat {
+                        s.load_favorites(
+                            None,
+                            Some((chat.channel.clone(), favorite.clone(), true)),
+                        );
+                    }
+                }),
+        );
         if s.can_manage_pins() {
             let pinned_id = id();
             let label = if s.is_pinned(message) {

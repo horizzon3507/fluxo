@@ -40,6 +40,7 @@ pub struct State {
     pub avatars: Avatars,
     pub pins: crate::pins::Pins,
     pub search: crate::search::Search,
+    pub favorites: crate::favorites::Favorites,
     pub autocomplete: crate::autocomplete::Autocomplete,
     pub profile: Option<ProfileCard>,
     pub social: Social,
@@ -68,6 +69,7 @@ impl State {
             avatars: Avatars::default(),
             pins: crate::pins::Pins::default(),
             search: Default::default(),
+            favorites: Default::default(),
             autocomplete: crate::autocomplete::Autocomplete::default(),
             profile: None,
             social: Social::default(),
@@ -143,6 +145,7 @@ impl State {
             self.own = None;
             self.pins.clear();
             self.search.close();
+            self.favorites.close();
             self.autocomplete.reset();
             self.profile = None;
             self.social.forget();
@@ -349,6 +352,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         pictures::overlay(s, &k, cx, &mut layer);
         crate::pins::overlay(s, &k, &mut layer);
         crate::search::overlay(s, &k, &mut layer);
+        crate::favorites::overlay(s, &k, &mut layer);
         settings::overlay(s, &k, &mut layer);
         profile::overlays(s, &k, &mut layer);
         social::overlays(s, &k, &mut layer);
@@ -359,6 +363,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 fn on_key(s: &mut State, key: &KeyEvent, _: &mut Tx) -> bool {
     if key.is_command('f') && s.chat.is_some() && s.settings.open.is_none() {
+        s.favorites.close();
         s.search.open = true;
         return true;
     }
@@ -366,10 +371,13 @@ fn on_key(s: &mut State, key: &KeyEvent, _: &mut Tx) -> bool {
         s.close_lightbox();
         s.close_pins();
         s.search.close();
+        s.favorites.close();
         s.open_settings();
         return true;
     }
-    if key.key == rune::Key::Escape && (s.search.close() || s.close_lightbox() || s.close_pins()) {
+    if key.key == rune::Key::Escape
+        && (s.favorites.close() || s.search.close() || s.close_lightbox() || s.close_pins())
+    {
         return true;
     }
     let hit = is_sidebar_toggle(key);
@@ -435,6 +443,22 @@ pub fn spec() -> AppSpec<State> {
             ("chat-lightbox", |s| {
                 in_channel(s);
                 pictures::sample_lightbox(s);
+            }),
+            ("chat-thread", |s| {
+                in_channel(s);
+                s.home.open(Some("10".into()), "106".into());
+                s.desk.open("106");
+                let mut thread = sample_chat(vec![
+                    chat::sample("3", "Já conferiram a nova versão do projeto?"),
+                    chat::sample("4", "Vou revisar a busca agora."),
+                ]);
+                thread.channel = "106".into();
+                s.chat = Some(thread);
+            }),
+            ("chat-favorites", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                crate::favorites::sample_scene(s);
             }),
             ("chat-search", |s| {
                 in_channel(s);
@@ -768,6 +792,7 @@ fn directory() -> Directory {
                     },
                     channel("101", 4, "Conversa", ""),
                     channel("102", 0, "geral", "101"),
+                    channel("106", 11, "Revisão do projeto", "102"),
                     channel("103", 0, "ajuda-com-nome-bem-comprido-para-caber", "101"),
                     channel("104", 2, "Sala de voz", "101"),
                     Channel {
@@ -1123,6 +1148,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn favorite_opens_thread_and_waits_for_history() {
+        let mut rt = reading(1);
+        rt.update(|s, _| crate::favorites::sample_scene(s));
+        settle(&mut rt);
+        press(&mut rt, "search-jump-903");
+        let chat = rt.state.chat.as_ref().unwrap();
+        assert_eq!(chat.channel, "106");
+        assert_eq!(chat.pending_jump.as_deref(), Some("903"));
+        rt.update(|s, tx| {
+            tell(
+                s,
+                tx,
+                RoomNews::Page(Page {
+                    messages: vec![chat::sample("903", "Projeto")],
+                    more: false,
+                }),
+            )
+        });
+        settle(&mut rt);
+        assert!(rt.presented("903").is_some());
+        assert!(!rt.state.favorites.open);
     }
 
     #[test]

@@ -249,6 +249,8 @@ impl State {
             chat.pending_jump = None;
             tx.wake_at(until);
             tx.scroll_center_in(format!("chat-{channel}"), id.to_owned());
+        } else if matches!(chat.page, Loaded::Waiting) {
+            chat.pending_jump = Some(id.to_owned());
         } else if chat.page().is_some_and(|page| page.more) {
             chat.pending_jump = Some(id.to_owned());
             self.ask_older(false);

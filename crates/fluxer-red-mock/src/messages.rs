@@ -22,12 +22,57 @@ pub(crate) struct State {
     reactors: HashMap<(String, String, String), Vec<String>>,
     /// Pinned message IDs per channel, newest pinned first.
     pins: HashMap<String, Vec<String>>,
+    saved: Vec<(String, String)>,
     made: u64,
     /// How many times pages were asked for.
     reads: usize,
 }
 
 impl State {
+    pub fn favorites(
+        &mut self,
+        method: &Method,
+        rest: &[&str],
+        body: &Value,
+        query: &str,
+    ) -> (u16, Value) {
+        match (method, rest) {
+            (Method::Post, []) => {
+                let (Some(channel), Some(id)) =
+                    (body["channel_id"].as_str(), body["message_id"].as_str())
+                else {
+                    return crate::not_found();
+                };
+                if !self
+                    .channels
+                    .get(channel)
+                    .is_some_and(|list| list.iter().any(|m| m["id"] == id))
+                {
+                    return crate::not_found();
+                }
+                self.saved.retain(|(_, mid)| mid != id);
+                self.saved.insert(0, (channel.into(), id.into()));
+                (204, Value::Null)
+            }
+            (Method::Delete, [id]) => {
+                self.saved.retain(|(_, mid)| mid != id);
+                (204, Value::Null)
+            }
+            (Method::Get, []) => {
+                let start = query
+                    .split('&')
+                    .find_map(|v| v.strip_prefix("before="))
+                    .and_then(|before| self.saved.iter().position(|(_, id)| id == before))
+                    .map_or(0, |i| i + 1);
+                let entries:Vec<_>=self.saved.iter().skip(start).take(25).map(|(channel,id)|{
+                    let message=self.channels.get(channel).and_then(|list|list.iter().find(|m|m["id"]==*id));
+                    json!({"id":id,"message_id":id,"channel_id":channel,"status":"available","message":message})
+                }).collect();
+                (200, json!(entries))
+            }
+            _ => crate::not_found(),
+        }
+    }
     pub fn search(&self, body: &Value) -> (u16, Value) {
         let Some(channel) = body["context_channel_id"].as_str() else {
             return crate::not_found();
@@ -152,6 +197,7 @@ impl State {
             "A versão 1 do fluxer-red já está disponível para testes na instância local.",
         );
         state.add("110", &bia, "Qual livro vamos ler neste mês?");
+        state.add("106", &bia, "Já conferiram a nova versão do projeto?");
         state
     }
 }

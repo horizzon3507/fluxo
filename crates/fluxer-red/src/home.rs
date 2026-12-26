@@ -159,6 +159,7 @@ pub fn view(
     }
     if s.chat.is_some() && !friends_open {
         trailing.push(crate::search::button(k));
+        trailing.push(crate::favorites::button(k));
     }
     if let Some(channel) = channel.filter(|_| s.own.is_some() && !friends_open) {
         let place = community.map_or("", |c| &c.id);
@@ -608,6 +609,9 @@ fn place_name(community: Option<&Community>) -> &str {
 }
 
 pub fn channel_name(channel: &Channel, in_community: bool) -> String {
+    if matches!(channel.kind, 10..=12) {
+        return format!("    ↳ {}", channel.name);
+    }
     if !channel.name.is_empty() {
         let hash = in_community && !matches!(channel.kind, CATEGORY | VOICE | LINK);
         return format!("{}{}", if hash { "# " } else { "" }, channel.name);

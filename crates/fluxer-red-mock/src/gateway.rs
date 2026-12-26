@@ -78,7 +78,7 @@ impl Default for State {
         // VIEW_CHANNEL (1024) | SEND_MESSAGES (2048) | READ_MESSAGE_HISTORY (65536) | ADD_REACTIONS (64) | ATTACH_FILES (32768)
         let everyone = "101440";
         // The same and CHANGE_NICKNAME (1 << 26)
-        let named = "67210304";
+        let named = "274945117248"; // Also SEND_MESSAGES_IN_THREADS
         // MANAGE_MESSAGES (8192)
         let moderator = "8192";
         Self {
@@ -102,6 +102,7 @@ impl Default for State {
                         { "user": { "id": "1", "username": "marina", "global_name": "Marina", "avatar": "ava-marina" }, "roles": ["90"] },
                         { "user": { "id": "2", "username": "bia", "global_name": "Bia", "avatar": "ava-bia" }, "roles": ["91"] },
                     ],
+                    "threads": [channel("106", 11, "Revisão do projeto", Some("102"), 0)],
                     "channels": [
                         {
                             "id": "100", "type": 5, "name": "avisos", "parent_id": null, "position": 0,
