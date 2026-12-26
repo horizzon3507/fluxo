@@ -77,11 +77,7 @@ impl State {
             self.pins.channel.as_deref() == Some(c.channel.as_str())
                 && matches!(self.pins.loaded, PinsLoaded::Ready(_))
         });
-        if loaded_for_channel {
-            self.pins.ids.contains(&message.id)
-        } else {
-            message.pinned
-        }
+        message.pinned || (loaded_for_channel && self.pins.ids.contains(&message.id))
     }
 
     pub fn toggle_pin(&mut self, id: &str) {
