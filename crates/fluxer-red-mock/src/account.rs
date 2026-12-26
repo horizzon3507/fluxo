@@ -22,6 +22,16 @@ impl Mock {
         member["nick"].as_str().map(str::to_owned)
     }
 
+    /// The notification settings of a community, or of direct messages for none.
+    pub fn notifications(&self, community: Option<&str>) -> Value {
+        let state = self.state();
+        let mut settings = state.gateway.settings.iter();
+        settings
+            .find(|s| s["guild_id"].as_str() == community)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// The status the last client said it has.
     pub fn shown_status(&self) -> Option<String> {
         self.state().gateway.shown_status.clone()
@@ -54,6 +64,22 @@ pub(crate) fn patch(path: &[&str], body: &Value, state: &mut State) -> (u16, Val
             merge(&mut gateway.user_settings, body);
             let settings = gateway.user_settings.clone();
             gateway.dispatch("USER_SETTINGS_UPDATE", &settings);
+            (200, settings)
+        }
+        ["users", "@me", "guilds", community, "settings"] => {
+            let id = match *community {
+                "@me" => Value::Null,
+                id => json!(id),
+            };
+            let at = gateway.settings.iter().position(|s| s["guild_id"] == id);
+            let mut settings = at.map_or_else(
+                || json!({ "guild_id": id, "message_notifications": 3, "muted": false, "version": 0 }),
+                |at| gateway.settings.remove(at),
+            );
+            merge(&mut settings, body);
+            settings["version"] = json!(settings["version"].as_u64().unwrap_or(0) + 1);
+            gateway.settings.push(settings.clone());
+            gateway.dispatch("USER_GUILD_SETTINGS_UPDATE", &settings);
             (200, settings)
         }
         ["guilds", community, "members", "@me"] => {

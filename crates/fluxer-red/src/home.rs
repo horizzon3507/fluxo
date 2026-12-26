@@ -21,7 +21,7 @@ use crate::{
     app::State,
     avatars, chat, login, people,
     session::{Account, Event},
-    settings::{self, profile::status_dot},
+    settings::{self, loudness, profile::status_dot},
 };
 
 /// A list that opened under a resting pointer would close with the press meant to open it.
@@ -32,7 +32,7 @@ const PAGE_MIN: f32 = 260.0;
 
 const CATEGORY: u64 = 4;
 const VOICE: u64 = 2;
-const LINK: u64 = 998;
+pub const LINK: u64 = 998;
 pub const GROUP: u64 = 3;
 const NOTES: u64 = 999;
 const RAIL: f32 = 60.0;
@@ -133,6 +133,10 @@ pub fn view(
     if listed {
         toolbar = toolbar.trailing(people::button(s, narrow, k));
     }
+    if let Some(channel) = channel.filter(|_| s.own.is_some()) {
+        let place = community.map_or("", |c| &c.id);
+        toolbar = toolbar.trailing(loudness::button(place, channel, k));
+    }
     let page = if s.people_cover() {
         people::view(s, k)
     } else {
@@ -201,6 +205,10 @@ fn rail(s: &State, directory: &Directory, open: Option<&Community>, k: &Kit) -> 
                 avatars::tile_icon(s, c, k),
                 k,
             )
+            .on_secondary_press({
+                let id = c.id.clone();
+                move |s: &mut State, _, _| s.open_loudness(&id, None)
+            })
         });
         col()
             .w(RAIL)
@@ -330,6 +338,7 @@ fn channels(
         ch.url.hash(&mut h);
         ch.people.hash(&mut h);
         s.unread([ch]).hash(&mut h);
+        s.is_muted(community.map_or("", |c| &c.id), ch).hash(&mut h);
         if community.is_none() && ch.kind != NOTES && ch.people.len() == 1 {
             s.avatars
                 .version(avatars::person_asset(&ch.people[0]).as_ref())
@@ -373,6 +382,10 @@ fn channels(
                 } else if link {
                     item = item.detail("link");
                 }
+                let at = community.map_or("", |c| &c.id).to_owned();
+                if s.is_muted(&at, channel) {
+                    item = item.detail("silenciado");
+                }
                 let (unread, mentions) = s.unread([channel]);
                 if mentions > 0 {
                     item = item.badge(count(mentions));
@@ -386,6 +399,14 @@ fn channels(
                     .build(k)
                     .key(format!("channel-{}", channel.id))
                     .focus_ring(2.0, -2.0, k.c.border_focus);
+                let muted = channel.id.clone();
+                let item = if link {
+                    item
+                } else {
+                    item.on_secondary_press(move |s: &mut State, _, _| {
+                        s.open_loudness(&at, Some(muted.clone()));
+                    })
+                };
                 // The arrow keys open what they land on, which must not start the browser.
                 if link { item.no_focus_follows() } else { item }
             });

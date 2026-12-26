@@ -14,6 +14,11 @@ pub struct Volume {
     pub muted: bool
     /// When the mute ends, as the server writes it, or empty when it doesn't.
     pub until: str
+    /// How long the mute was chosen for, in milliseconds. The server gives it back to other clients.
+    pub window: i64
+    /// Only channels have these two. They are kept because a change sends every channel whole.
+    pub collapsed: bool
+    pub flags: u64
 }
 
 /// The account's notification settings in a community, or for direct messages.
@@ -59,7 +64,7 @@ priv const SILENT: u64 = 4096
 priv const EPOCH: u64 = 1420070400000
 
 @derive(std.Json)
-priv struct WireMute { priv end_time: Option<str> }
+priv struct WireMute { priv end_time: Option<str>, priv selected_time_window: Option<i64> }
 
 @derive(std.Json)
 priv struct WireVolume {
@@ -67,6 +72,8 @@ priv struct WireVolume {
     priv unread_badges: Option<u64>
     priv muted: Option<bool>
     priv mute_config: Option<WireMute>
+    priv collapsed: Option<bool>
+    priv flags: Option<u64>
 }
 
 @derive(std.Json)
@@ -173,7 +180,10 @@ priv fn put_rules(mut reads: Reads, wire: WireRules) {
     let channels: std.Map<str, Volume> = std.Map.new()
     if wire.channel_overrides is Some(overrides) {
         overrides.for_each(|id: str, one: WireVolume| {
-            channels.insert(id.clone(), volume(one.message_notifications, one.unread_badges, one.muted, one.mute_config))
+            let loud = volume(one.message_notifications, one.unread_badges, one.muted, one.mute_config)
+            loud.collapsed = one.collapsed ?? false
+            loud.flags = one.flags ?? 0
+            channels.insert(id.clone(), move loud)
         })
     }
     reads.rules.insert(guild, Rules {
@@ -187,8 +197,20 @@ priv fn put_rules(mut reads: Reads, wire: WireRules) {
 
 priv fn volume(level: Option<u64>, badges: Option<u64>, muted: Option<bool>, mute: Option<WireMute>) -> Volume {
     let until = ""
-    if mute is Some(config) { until = (config.end_time ?? "").clone() }
-    Volume { level: level ?? INHERIT, badges: badges ?? INHERIT, muted: muted ?? false, until: until }
+    let window: i64 = 0
+    if mute is Some(config) {
+        until = (config.end_time ?? "").clone()
+        window = config.selected_time_window ?? 0
+    }
+    Volume {
+        level: level ?? INHERIT
+        badges: badges ?? INHERIT
+        muted: muted ?? false
+        until: until
+        window: window
+        collapsed: false
+        flags: 0
+    }
 }
 
 /// Applies one event about what was read or how loud a place is. Returns false for any other.

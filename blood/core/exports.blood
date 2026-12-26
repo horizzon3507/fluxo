@@ -136,7 +136,7 @@ pub fn gateway_directory_abi(handle: u64, now: u64, mut out: [u8]) -> i64 {
 @export("fluxer_red_gateway_own")
 pub fn gateway_own_abi(handle: u64, mut out: [u8]) -> i64 {
     let own = std.hot.with_box_mut<Gateway, str>(handle, |mut g: Gateway| -> str {
-        std.json.encode(own_now(g.own, g.directory.communities, g.reads.me))
+        std.json.encode(own_now(g.own, g.directory.communities, g.reads))
     })
     write_whole(own, mut out)
 }
