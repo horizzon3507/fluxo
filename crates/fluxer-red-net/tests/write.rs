@@ -242,20 +242,23 @@ fn favorites_list_messages_across_channels_and_remove_them() {
     instance.set_saved(&token, "102", &a, true).unwrap();
     instance.set_saved(&token, "106", &b, true).unwrap();
     let page = instance.saved_messages(&token, "1", None).unwrap();
-    assert_eq!(page.hits.len(), 2);
-    assert_eq!(page.hits[0].channel_id, "106");
-    assert_eq!(page.hits[0].message.source, "Resposta no tópico");
+    assert_eq!(page.entries.len(), 2);
+    let first = page.entries[0].1.as_ref().unwrap();
+    assert_eq!(first.channel_id, "106");
+    assert_eq!(first.message.source, "Resposta no tópico");
     instance.set_saved(&token, "106", &b, false).unwrap();
     let page = instance.saved_messages(&token, "1", None).unwrap();
-    assert_eq!(page.hits.len(), 1);
-    assert_eq!(page.hits[0].message.id, a);
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].0, a);
     mock.refuse(Some((
         200,
-        json!([{"message_id":a,"status":"missing_permissions","message":null}]),
+        json!([{"message_id":b,"status":"missing_permissions","message":null},
+            {"message_id":a,"status":"available","message":{"id":a,"channel_id":"102","author":{"id":"1","username":"ana"},"content":"Primeira","timestamp":"2026-01-01T00:00:00Z","type":0}}]),
     )));
     let page = instance.saved_messages(&token, "1", None).unwrap();
-    assert!(page.hits.is_empty());
-    assert_eq!(page.unavailable, [a]);
+    assert_eq!(page.entries[0].0, b);
+    assert!(page.entries[0].1.is_none());
+    assert_eq!(page.entries[1].1.as_ref().unwrap().message.id, a);
 }
 
 #[test]

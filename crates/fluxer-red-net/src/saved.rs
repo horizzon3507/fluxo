@@ -3,8 +3,7 @@ use serde_json::{Value, json};
 use ureq::http::Method;
 
 pub struct SavedPage {
-    pub hits: Vec<SearchHit>,
-    pub unavailable: Vec<String>,
+    pub entries: Vec<(String, Option<SearchHit>)>,
     pub before: Option<String>,
 }
 
@@ -31,17 +30,28 @@ impl Instance {
             None
         };
         let mut messages = Vec::new();
-        let mut unavailable = Vec::new();
+        let mut ids = Vec::new();
         for mut entry in entries {
+            let Some(id) = entry["message_id"].as_str() else {
+                continue;
+            };
+            ids.push(id.to_owned());
             if entry["status"] == "available" && entry["message"].is_object() {
                 messages.push(entry["message"].take());
-            } else if let Some(id) = entry["message_id"].as_str() {
-                unavailable.push(id.to_owned());
             }
         }
+        let mut hits: std::collections::HashMap<_, _> = parse_search_hits(&messages, me)?
+            .into_iter()
+            .map(|hit| (hit.message.id.clone(), hit))
+            .collect();
         Ok(SavedPage {
-            hits: parse_search_hits(&messages, me)?,
-            unavailable,
+            entries: ids
+                .into_iter()
+                .map(|id| {
+                    let hit = hits.remove(&id);
+                    (id, hit)
+                })
+                .collect(),
             before: next,
         })
     }

@@ -98,20 +98,17 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
             .max_h(290.)
             .scroll(ScrollSpec::default())
             .gap(8.);
-        if page.hits.is_empty() && page.unavailable.is_empty() {
+        if page.entries.is_empty() {
             list = list.child(status("Nenhuma mensagem disponível nesta página."));
         }
-        let available = page.hits.iter().map(|hit| {
-            let channel = hit.channel_id.clone();
-            let id = hit.message.id.clone();
-            let item = search::result_row(k, hit, move |s, tx| s.visit_favorite(&channel, &id, tx));
-            (&hit.message.id, item)
-        });
-        let unavailable = page
-            .unavailable
-            .iter()
-            .map(|id| (id, status(&format!("Mensagem indisponível · {id}"))));
-        for (id, item) in available.chain(unavailable) {
+        for (id, hit) in &page.entries {
+            let item = if let Some(hit) = hit {
+                let channel = hit.channel_id.clone();
+                let id = id.clone();
+                search::result_row(k, hit, move |s, tx| s.visit_favorite(&channel, &id, tx))
+            } else {
+                status(&format!("Mensagem indisponível · {id}"))
+            };
             let remove = (String::new(), id.clone(), false);
             let remove_button = Button::new("Remover")
                 .variant(ButtonVariant::Ghost)
@@ -157,7 +154,7 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
 pub fn sample_scene(s: &mut State) {
     s.favorites.open = true;
     s.favorites.page = Some(SavedPage {
-        hits: vec![
+        entries: [
             SearchHit {
                 channel_id: "106".into(),
                 message: chat::sample("903", "Já conferiram a nova versão do projeto?"),
@@ -166,8 +163,10 @@ pub fn sample_scene(s: &mut State) {
                 channel_id: "102".into(),
                 message: chat::samples()[0].clone(),
             },
-        ],
-        unavailable: vec![],
+        ]
+        .into_iter()
+        .map(|hit| (hit.message.id.clone(), Some(hit)))
+        .collect(),
         before: None,
     });
 }
