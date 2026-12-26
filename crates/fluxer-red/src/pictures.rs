@@ -149,6 +149,12 @@ impl State {
                     None => self.pictures.unopened = Some(id),
                 }
             }
+            FileNews::Reactors {
+                channel,
+                message,
+                emoji,
+                people,
+            } => self.on_reactors(&channel, &message, &emoji, people),
         }
     }
 

@@ -15,7 +15,7 @@ use std::{
 
 use fluxer_red_net::{
     Ask, Asset, Attachment, Change, Draft, Emoji, End, Focus, Handoff, HandoffStatus, Instance,
-    NetError, News, Notice, Pace, RoomNews, Secret, Transfer, Watch,
+    NetError, News, Notice, Pace, Person, RoomNews, Secret, Transfer, Watch,
 };
 use rune::{
     credentials::Credentials,
@@ -75,6 +75,13 @@ pub enum FileNews {
         id: String,
         address: Option<String>,
     },
+    /// The people who reacted to a message with one emoji.
+    Reactors {
+        channel: String,
+        message: String,
+        emoji: Emoji,
+        people: Result<Vec<Person>, NetError>,
+    },
 }
 
 /// Something to do to the messages of a channel.
@@ -96,6 +103,12 @@ pub enum Write {
         id: String,
         emoji: Emoji,
         on: bool,
+    },
+    /// Removes one user's reaction from a message.
+    RemoveReaction {
+        id: String,
+        emoji: Emoji,
+        user: String,
     },
 }
 
@@ -266,6 +279,21 @@ impl Service {
         });
     }
 
+    /// Lists who reacted to a message with one emoji.
+    pub fn reaction_users(&self, token: Secret, channel: String, message: String, emoji: Emoji) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("reaction users", move || {
+            let people = Instance::discover(&work.address)
+                .and_then(|server| server.reaction_users(&token, &channel, &message, &emoji));
+            files(FileNews::Reactors {
+                channel,
+                message,
+                emoji,
+                people,
+            });
+        });
+    }
+
     /// Reads files of this machine.
     pub fn read_files(&self, channel: String, paths: Vec<PathBuf>) {
         let report = self.files.clone();
@@ -388,6 +416,9 @@ impl Work {
             Write::Delete { id } => instance.delete(token, channel, id),
             Write::React { me, id, emoji, on } => {
                 instance.react(token, me, channel, id, emoji, *on)
+            }
+            Write::RemoveReaction { id, emoji, user } => {
+                instance.remove_reaction(token, channel, id, emoji, user)
             }
         }?;
         self.ask_room(Ask::Frame(frame));

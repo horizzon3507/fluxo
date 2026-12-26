@@ -1,9 +1,10 @@
 //! Sends, edits and deletes messages, and reacts to them.
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 use ureq::http::Method;
 
-use crate::{Attachment, Instance, NetError, Secret, Transfer, files::form};
+use crate::{Attachment, Instance, NetError, Person, Secret, Transfer, files::form};
 
 /// A message to send.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +123,59 @@ impl Instance {
         Ok(frame(event, &data))
     }
 
+    /// Lists the people who reacted to a message with `emoji`.
+    pub fn reaction_users(
+        &self,
+        token: &Secret,
+        channel: &str,
+        id: &str,
+        emoji: &Emoji,
+    ) -> Result<Vec<Person>, NetError> {
+        let name = emoji_part(emoji);
+        let url = self.url(&format!(
+            "/channels/{channel}/messages/{id}/reactions/{name}?limit=100"
+        ));
+        let raw: Vec<WireReactor> = self.http.json(Method::GET, &url, Some(token), None)?;
+        Ok(raw
+            .into_iter()
+            .map(|u| Person {
+                id: u.id,
+                name: u
+                    .global_name
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(u.username),
+                avatar: u.avatar.unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    /// Removes one user's reaction from a message. Requires `MANAGE_MESSAGES` for other users.
+    pub fn remove_reaction(
+        &self,
+        token: &Secret,
+        channel: &str,
+        id: &str,
+        emoji: &Emoji,
+        user: &str,
+    ) -> Result<String, NetError> {
+        let name = emoji_part(emoji);
+        let target = escape(user);
+        let url = self.url(&format!(
+            "/channels/{channel}/messages/{id}/reactions/{name}/{target}"
+        ));
+        self.http.empty(Method::DELETE, &url, Some(token), None)?;
+        let mut data = json!({
+            "user_id": user,
+            "channel_id": channel,
+            "message_id": id,
+            "emoji": { "name": emoji.name },
+        });
+        if !emoji.id.is_empty() {
+            data["emoji"]["id"] = json!(emoji.id);
+        }
+        Ok(frame("MESSAGE_REACTION_REMOVE", &data))
+    }
+
     /// Says that the account is writing in a channel. It stands for about 10 seconds.
     pub fn typing(&self, token: &Secret, channel: &str) -> Result<(), NetError> {
         let url = self.url(&format!("/channels/{channel}/typing"));
@@ -135,6 +189,25 @@ impl Instance {
         self.http
             .empty(Method::POST, &url, Some(token), Some(&body))
     }
+}
+
+#[derive(Deserialize)]
+struct WireReactor {
+    id: String,
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    global_name: Option<String>,
+    #[serde(default)]
+    avatar: Option<String>,
+}
+
+fn emoji_part(emoji: &Emoji) -> String {
+    let name = match emoji.id.as_str() {
+        "" => emoji.name.clone(),
+        id => format!("{}:{id}", emoji.name),
+    };
+    escape(&name)
 }
 
 /// Text as one part of the path of an address.
