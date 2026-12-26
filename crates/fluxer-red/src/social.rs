@@ -169,7 +169,7 @@ impl State {
         if let Some(existing) = self.directory().and_then(|dir| {
             dir.direct
                 .iter()
-                .find(|ch| ch.people.len() == 1 && ch.people[0].id == user_id)
+                .find(|ch| ch.kind == 1 && ch.people.len() == 1 && ch.people[0].id == user_id)
                 .map(|ch| ch.id.clone())
         }) {
             self.social.friends_open = false;
