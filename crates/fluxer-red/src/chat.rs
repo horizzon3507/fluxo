@@ -295,6 +295,7 @@ pub fn view(s: &State, chat: &Chat, name: String, k: &Kit) -> El {
                 chat.rows = rows.clone();
             }
             s.show_pictures();
+            s.show_avatars();
             rows.start < NEAR && s.ask_older(false)
         });
     let mut view = col()

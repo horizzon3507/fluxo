@@ -220,6 +220,13 @@ impl State {
                         }
                     }
                 }
+            }
+            // Only fetch stickers near the visible rows so large sticker history cannot
+            // exceed the decoded cache budget and thrash downloads.
+            let count = page.messages.len();
+            let end = (chat.rows.end + 4).min(count);
+            let start = chat.rows.start.saturating_sub(5).min(end);
+            for message in &page.messages[start..end] {
                 for sticker in &message.stickers {
                     if let Some(asset) = crate::embeds::sticker_asset(sticker) {
                         push(asset);
