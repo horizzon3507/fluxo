@@ -103,8 +103,36 @@ fn an_image_opens_from_the_keyboard() {
         focused.and_then(|e| e.key).is_some_and(|key| key == id)
     });
     assert!(reached);
-    // Opening a file forgets the one that didn't open.
+    // Opening an image shows the in-app lightbox and forgets any unopened error.
     rt.update(|s, _| s.pictures.unopened = Some("other".into()));
     press(&mut rt, rune::Key::Enter);
     assert_eq!(rt.state.pictures.unopened, None);
+    assert!(rt.state.pictures.lightbox.is_some());
+    assert!(rt.find("lightbox-close").is_some());
+    // Clicking Fechar closes the lightbox.
+    let (cx, cy) = rt.find("lightbox-close").unwrap();
+    rt.pointer_down(cx, cy);
+    rt.pointer_up(cx, cy);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.pictures.lightbox.is_none());
+    assert!(rt.find("lightbox-close").is_none());
+}
+
+#[test]
+fn clicking_a_reply_jumps_and_highlights_the_original_message() {
+    let spec = crate::app::spec();
+    let (_, set) = spec
+        .scenes
+        .iter()
+        .find(|(name, _)| *name == "chat")
+        .unwrap();
+    let mut state = State::new();
+    set(&mut state);
+    let mut rt = rune::Runtime::new(state, spec.view, (800.0, 600.0), rune::Env::new(true, 1.0));
+    rt.frame(1.0 / 60.0);
+    let (x, y) = rt.find("reply").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    assert!(crate::chat::is_highlighted(&rt.state, "2"));
 }

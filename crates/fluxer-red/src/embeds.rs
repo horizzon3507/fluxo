@@ -301,12 +301,27 @@ fn embed_image(s: &State, media: &EmbedMedia, k: &Kit) -> El {
     let key = media_key(&media.url);
     let frame = el().w(w).h(h).radius(k.radius.sm).fill(k.c.bg_base);
     if let Some(img) = s.pictures.image(&key) {
-        frame.child(
-            el().w_full()
-                .h_full()
-                .radius(k.radius.sm)
-                .pixels_fit(img.pixels(), SurfaceFit::Fit),
-        )
+        let item = crate::pictures::Lightbox {
+            id: key,
+            name: "Imagem do embed".into(),
+            url: media.url.clone(),
+            width: media.width,
+            height: media.height,
+            size: 0,
+            external: true,
+        };
+        frame
+            .role("button")
+            .label("Ampliar imagem do embed")
+            .focusable(true)
+            .focus_ring(2.0, 2.0, k.c.border_focus)
+            .child(
+                el().w_full()
+                    .h_full()
+                    .radius(k.radius.sm)
+                    .pixels_fit(img.pixels(), SurfaceFit::Fit),
+            )
+            .on_press(move |s: &mut State, _: &mut Tx| s.open_lightbox(item.clone()))
     } else {
         frame
     }
