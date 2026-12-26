@@ -72,7 +72,12 @@ impl State {
         };
         let pin = !self.pins.is_pinned(id);
         self.close_menu();
-        // Optimistic update of known pinned IDs.
+        if self.pins.channel.as_deref() != Some(channel.as_str()) {
+            self.pins.channel = Some(channel.clone());
+            self.pins.loaded = PinsLoaded::Idle;
+            self.pins.ids.clear();
+        }
+        // Optimistic update of known pinned IDs for the open channel.
         if pin {
             let snapshot = self.message(id).cloned();
             self.pins.ids.insert(id.to_owned());

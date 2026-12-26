@@ -192,6 +192,8 @@ impl State {
         // The messages of one channel must not fade out under the name of another.
         tx.instant();
         self.pictures.forget();
+        self.pins.clear();
+        self.autocomplete.reset();
         let Session::SignedIn { account, .. } = &self.session else {
             self.chat = None;
             if let Some(service) = &mut self.service {
