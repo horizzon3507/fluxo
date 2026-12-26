@@ -977,7 +977,7 @@ pub fn overlays(s: &State, k: &Kit, layer: &mut Vec<El>) {
         ));
         if s.can_manage_pins() {
             let pinned_id = id();
-            let label = if s.pins.is_pinned(&message.id) {
+            let label = if s.is_pinned(message) {
                 "Desafixar"
             } else {
                 "Fixar"

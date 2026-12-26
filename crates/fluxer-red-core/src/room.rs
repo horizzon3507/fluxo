@@ -27,6 +27,8 @@ pub struct Message {
     /// When it was sent, as ISO 8601.
     pub time: String,
     pub edited: bool,
+    #[serde(default)]
+    pub pinned: bool,
     pub blocks: Vec<Block>,
     /// What its author wrote, to edit.
     pub source: String,

@@ -47,6 +47,7 @@ impl State {
             state.add("102", author, &text);
         }
         state.add("102", &caio, SAMPLE);
+        state.channels.get_mut("102").unwrap()[117]["pinned"] = json!(true);
         let pinned_id = state.channels["102"][117]["id"]
             .as_str()
             .unwrap_or_default()

@@ -1,6 +1,6 @@
 //! Pinned messages for the open channel: viewing, jumping to, pinning, and unpinning.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use fluxer_red_net::Message;
 use rune::{El, Tx, col, row, text};
@@ -15,6 +15,8 @@ pub struct Pins {
     pub loaded: PinsLoaded,
     /// IDs known to be pinned in the currently open channel.
     pub ids: HashSet<String>,
+    /// Optimistic pin/unpin overrides for messages in the open channel.
+    pub overrides: HashMap<String, bool>,
 }
 
 #[derive(Default)]
@@ -32,6 +34,7 @@ impl Pins {
         self.channel = None;
         self.loaded = PinsLoaded::Idle;
         self.ids.clear();
+        self.overrides.clear();
     }
 
     pub fn is_pinned(&self, id: &str) -> bool {
@@ -66,17 +69,37 @@ impl State {
         }
     }
 
+    pub fn is_pinned(&self, message: &Message) -> bool {
+        if let Some(&pinned) = self.pins.overrides.get(&message.id) {
+            return pinned;
+        }
+        let loaded_for_channel = self.chat.as_ref().is_some_and(|c| {
+            self.pins.channel.as_deref() == Some(c.channel.as_str())
+                && matches!(self.pins.loaded, PinsLoaded::Ready(_))
+        });
+        if loaded_for_channel {
+            self.pins.ids.contains(&message.id)
+        } else {
+            message.pinned
+        }
+    }
+
     pub fn toggle_pin(&mut self, id: &str) {
         let Some(channel) = self.chat.as_ref().map(|c| c.channel.clone()) else {
             return;
         };
-        let pin = !self.pins.is_pinned(id);
+        let currently_pinned = self
+            .message(id)
+            .map_or_else(|| self.pins.is_pinned(id), |m| self.is_pinned(m));
+        let pin = !currently_pinned;
         self.close_menu();
         if self.pins.channel.as_deref() != Some(channel.as_str()) {
             self.pins.channel = Some(channel.clone());
             self.pins.loaded = PinsLoaded::Idle;
             self.pins.ids.clear();
+            self.pins.overrides.clear();
         }
+        self.pins.overrides.insert(id.to_owned(), pin);
         // Optimistic update of known pinned IDs for the open channel.
         if pin {
             let snapshot = self.message(id).cloned();
@@ -104,6 +127,7 @@ impl State {
         match messages {
             Some(list) => {
                 self.pins.ids = list.iter().map(|m| m.id.clone()).collect();
+                self.pins.overrides.clear();
                 self.pins.loaded = PinsLoaded::Ready(list);
             }
             None => self.pins.loaded = PinsLoaded::Failed,
@@ -116,6 +140,7 @@ impl State {
         }
         if !ok {
             // Roll back optimistic state.
+            self.pins.overrides.remove(&id);
             if pinned {
                 self.pins.ids.remove(&id);
                 if let PinsLoaded::Ready(list) = &mut self.pins.loaded {
