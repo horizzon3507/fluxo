@@ -205,10 +205,7 @@ impl State {
 
     pub fn join_invite(&mut self) {
         let code = match &self.social.invite {
-            Some(modal) => match &modal.phase {
-                InvitePhase::Ready(info) => Some(info.code.clone()),
-                _ => parse_invite_code(&modal.input.text),
-            },
+            Some(modal) => parse_invite_code(&modal.input.text),
             None => return,
         };
         let Some(code) = code else {
