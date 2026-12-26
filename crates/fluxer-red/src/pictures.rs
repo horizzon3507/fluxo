@@ -151,7 +151,11 @@ impl State {
                 }
             }
         }
-        let near_ids: Vec<String> = wants.iter().map(|(id, _, _)| id.clone()).collect();
+        let mut near_ids: Vec<String> = wants.iter().map(|(id, _, _)| id.clone()).collect();
+        if let Some(item) = &self.pictures.lightbox {
+            near_ids.push(format!("full:{}", item.id));
+            near_ids.push(item.id.clone());
+        }
         self.pictures.trim(&near_ids);
         let (Some(service), Session::SignedIn { account, .. }) = (&self.service, &self.session)
         else {
@@ -252,7 +256,7 @@ impl State {
 }
 
 /// Full-window in-app image viewer overlay.
-pub fn overlay(s: &State, k: &Kit, cx: &rune::Cx, layer: &mut Vec<El>) {
+pub fn overlay(s: &State, k: &Kit, cx: &rune::Cx<State>, layer: &mut Vec<El>) {
     let Some(item) = &s.pictures.lightbox else {
         return;
     };

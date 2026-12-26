@@ -207,7 +207,7 @@ impl Chat {
 }
 
 impl State {
-    fn ask_older(&mut self, again: bool) -> bool {
+    pub fn ask_older(&mut self, again: bool) -> bool {
         let Some(chat) = &mut self.chat else {
             return false;
         };
