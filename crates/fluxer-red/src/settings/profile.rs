@@ -64,7 +64,9 @@ pub struct Form {
 
 impl Form {
     pub fn sync(&mut self, own: &Own) {
-        self.status = None;
+        if !self.sending_status() {
+            self.status = None;
+        }
         self.custom.sync(&own.custom.text);
         self.name.sync(&own.name);
         self.pronouns.sync(&own.pronouns);
@@ -75,6 +77,11 @@ impl Form {
     #[cfg(test)]
     pub fn sent(&self) -> &[Change] {
         &self.sent
+    }
+
+    fn sending_status(&self) -> bool {
+        let mut sent = self.sent.iter();
+        sent.any(|change| matches!(change, Change::Status(_)))
     }
 
     fn sync_nick(&mut self, own: &Own) {
@@ -150,11 +157,16 @@ impl State {
         if let Some(at) = form.sent.iter().position(|sent| sent == change) {
             form.sent.remove(at);
         }
-        if let Err(error) = result {
-            if matches!(change, Change::Status(_)) {
-                form.status = None;
+        if let Err(error) = &result {
+            form.trouble = Some(compose::explain(error));
+        }
+        if let Change::Status(sent) = change {
+            let known = self.own.as_ref().is_some_and(|own| own.status == *sent);
+            match form.status.clone() {
+                Some(next) if next != *sent => self.change(Change::Status(next)),
+                _ if known || result.is_err() => form.status = None,
+                _ => {}
             }
-            form.trouble = Some(compose::explain(&error));
         }
     }
 
@@ -166,8 +178,12 @@ impl State {
 
     fn set_status(&mut self, status: &str) {
         if self.status() != Some(status) {
-            self.settings.form.status = Some(status.to_owned());
-            self.change(Change::Status(status.to_owned()));
+            let form = &mut self.settings.form;
+            form.status = Some(status.to_owned());
+            // Two at once could arrive in the other order. `on_changed` sends the last choice.
+            if !form.sending_status() {
+                self.change(Change::Status(status.to_owned()));
+            }
         }
     }
 

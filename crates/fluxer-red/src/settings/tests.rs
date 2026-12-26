@@ -224,3 +224,24 @@ fn a_saved_name_takes_in_what_comes_next() {
     let sent = save(&mut rt);
     assert!(matches!(&sent[..], [Change::Profile { name, .. }] if name == "Nina"));
 }
+
+#[test]
+fn the_last_status_chosen_goes_last() {
+    let mut rt = scene("settings-profile", (1080.0, 720.0));
+    press(&mut rt, "status-1");
+    press(&mut rt, "status-0");
+    let first = Change::Status("idle".into());
+    assert_eq!(rt.state.settings.form.sent(), std::slice::from_ref(&first));
+    rt.update(|s, _| {
+        s.on_own(Own {
+            status: "idle".into(),
+            ..profile::sample()
+        });
+    });
+    assert_eq!(rt.state.status(), Some("online"));
+    answer(&mut rt, &first, Ok(()));
+    let last = Change::Status("online".into());
+    assert_eq!(rt.state.settings.form.sent(), std::slice::from_ref(&last));
+    answer(&mut rt, &last, Ok(()));
+    assert_eq!(rt.state.status(), Some("online"));
+}
