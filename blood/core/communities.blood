@@ -85,6 +85,7 @@ priv struct TitleChangeFrame { priv d: TitleChange }
 pub struct Directory {
     pub communities: Vec<Community>
     pub direct: Vec<Channel>
+    pub relationships: Vec<Relationship>
 }
 
 @derive(std.Json)
@@ -159,7 +160,9 @@ priv struct Guilds { priv guilds: Vec<Guild>, priv private_channels: Option<Vec<
 @derive(std.Json)
 priv struct GuildsFrame { priv d: Guilds }
 
-pub fn new_directory() -> Directory { Directory { communities: Vec.new(), direct: Vec.new() } }
+pub fn new_directory() -> Directory {
+    Directory { communities: Vec.new(), direct: Vec.new(), relationships: Vec.new() }
+}
 
 /// Reads everything from a Ready.
 pub fn read_directory(frame: str, me: str) -> Directory fails { std.json.Bad } {
@@ -189,7 +192,11 @@ pub fn arranged(directory: Directory, reads: Reads) -> Directory {
     let direct = arrange_direct(directory.direct)
     set_direct_permissions(mut direct)
     mark_channels(mut direct, "", "", reads)
-    Directory { communities: move communities, direct: move direct }
+    Directory {
+        communities: move communities
+        direct: move direct
+        relationships: reads.relationships.clone()
+    }
 }
 
 /// Applies one event. `me` is the account's ID. Returns false for an event that changes nothing here.

@@ -72,9 +72,15 @@ impl State {
 
     /// Whether the person is looking at the newest messages of this channel.
     pub fn sees(&self, channel: &str) -> bool {
+        let friends_visible = self.social.friends_open
+            && self
+                .directory()
+                .and_then(|d| self.home.community(d))
+                .is_none();
         self.alerts.focused
             && !self.people_cover()
             && self.settings.open.is_none()
+            && !friends_visible
             && self.chat.as_ref().is_some_and(|chat| {
                 chat.channel == channel
                     && chat.at_end

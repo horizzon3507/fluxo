@@ -283,6 +283,7 @@ mod tests {
                 emojis: vec![],
             }],
             direct: vec![],
+            relationships: vec![],
         };
         let link = |session: &Session| match session {
             Session::SignedIn { link, .. } => link.clone(),

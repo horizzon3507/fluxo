@@ -529,6 +529,7 @@ mod tests {
             link: crate::session::Link::Live(fluxer_red_net::Directory {
                 communities,
                 direct: vec![],
+                relationships: vec![],
             }),
         };
         let wanted = s.needed_assets();
@@ -599,6 +600,7 @@ mod tests {
                     emojis: vec![],
                 }],
                 direct: vec![],
+                relationships: vec![],
             }),
         };
         s.home.go_to(Some("10".into()));
@@ -685,6 +687,7 @@ mod tests {
                         avatar: "ava-bia".into(),
                     }],
                 }],
+                relationships: vec![],
             }),
         };
         s.home.go_to(None);

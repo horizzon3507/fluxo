@@ -15,7 +15,8 @@ use std::{
 
 use fluxer_red_net::{
     Ask, Asset, Attachment, Change, Draft, Emoji, End, Focus, Handoff, HandoffStatus, Instance,
-    Message, NetError, News, Notice, Pace, Person, Profile, RoomNews, Secret, Transfer, Watch,
+    InviteAccepted, InviteInfo, Message, NetError, News, Notice, Pace, Person, Profile, RoomNews,
+    Secret, Transfer, Watch,
 };
 use rune::{
     credentials::Credentials,
@@ -101,6 +102,33 @@ pub enum FileNews {
         user: String,
         community: Option<String>,
         result: Box<Result<Profile, NetError>>,
+    },
+    /// Outcome of adding, accepting, blocking, or removing a relationship.
+    SocialAction {
+        requester: String,
+        message: String,
+        ok: bool,
+    },
+    /// A direct message channel opened or created for a person.
+    DirectOpened {
+        requester: String,
+        result: Result<String, NetError>,
+    },
+    /// Preview of a server invite code.
+    InvitePreview {
+        requester: String,
+        code: String,
+        result: Box<Result<InviteInfo, NetError>>,
+    },
+    /// Outcome of accepting a server invite.
+    InviteJoined {
+        requester: String,
+        result: Box<Result<InviteAccepted, NetError>>,
+    },
+    /// Shareable invite URL created for a channel.
+    InviteCreated {
+        requester: String,
+        result: Result<String, NetError>,
     },
 }
 
@@ -307,6 +335,107 @@ impl Service {
                 community,
                 result: Box::new(result),
             });
+        });
+    }
+
+    /// Sends a friend request by username.
+    pub fn add_friend(&self, requester: String, token: Secret, target: String) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("add friend", move || {
+            let (message, ok) = match work.call(|server| server.add_friend(&token, &target)) {
+                Ok(()) => (format!("Pedido de amizade enviado para {target}."), true),
+                Err(NetError::Api { status: 404, .. }) => (
+                    "Pessoa não encontrada. Confira o nome de usuário.".into(),
+                    false,
+                ),
+                Err(_) => ("Não foi possível enviar o pedido de amizade.".into(), false),
+            };
+            files(FileNews::SocialAction {
+                requester,
+                message,
+                ok,
+            });
+        });
+    }
+
+    /// Accepts a friend request (`kind = 1`) or blocks a person (`kind = 2`).
+    pub fn put_relationship(&self, requester: String, token: Secret, user: String, kind: u64) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("put relationship", move || {
+            let (message, ok) =
+                match work.call(|server| server.put_relationship(&token, &user, kind)) {
+                    Ok(()) if kind == 2 => ("Pessoa bloqueada.".into(), true),
+                    Ok(()) => ("Pedido de amizade aceito.".into(), true),
+                    Err(_) => ("Não foi possível atualizar a amizade.".into(), false),
+                };
+            files(FileNews::SocialAction {
+                requester,
+                message,
+                ok,
+            });
+        });
+    }
+
+    /// Removes a friend, cancels/declines a request, or unblocks a person.
+    pub fn remove_relationship(&self, requester: String, token: Secret, user: String) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("remove relationship", move || {
+            let (message, ok) = match work.call(|server| server.remove_relationship(&token, &user))
+            {
+                Ok(()) => ("Relação removida.".into(), true),
+                Err(_) => ("Não foi possível remover a relação.".into(), false),
+            };
+            files(FileNews::SocialAction {
+                requester,
+                message,
+                ok,
+            });
+        });
+    }
+
+    /// Opens or creates a direct message channel with `recipient`.
+    pub fn open_dm(&self, requester: String, token: Secret, recipient: String) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("open dm", move || {
+            let result = work.call(|server| server.open_dm(&token, &recipient));
+            files(FileNews::DirectOpened { requester, result });
+        });
+    }
+
+    /// Looks up a server invite without joining yet.
+    pub fn preview_invite(&self, requester: String, token: Secret, code: String) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("preview invite", move || {
+            let result = work.call(|server| server.preview_invite(&token, &code));
+            files(FileNews::InvitePreview {
+                requester,
+                code,
+                result: Box::new(result),
+            });
+        });
+    }
+
+    /// Accepts a server invite and joins its community.
+    pub fn accept_invite(&self, requester: String, token: Secret, code: String) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("accept invite", move || {
+            let result = work.call(|server| server.accept_invite(&token, &code));
+            files(FileNews::InviteJoined {
+                requester,
+                result: Box::new(result),
+            });
+        });
+    }
+
+    /// Creates a shareable server invite URL for `channel`.
+    pub fn create_invite(&self, requester: String, token: Secret, channel: String) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("create invite", move || {
+            let result = work.call(|server| {
+                let code = server.create_invite(&token, &channel)?;
+                Ok(server.invite_url(&code))
+            });
+            files(FileNews::InviteCreated { requester, result });
         });
     }
 

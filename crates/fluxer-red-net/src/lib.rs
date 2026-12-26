@@ -10,6 +10,7 @@ mod own;
 mod profile;
 mod room;
 mod secret;
+mod social;
 mod transfer;
 mod write;
 
@@ -18,7 +19,7 @@ pub use files::Attachment;
 pub use fluxer_red_core::{
     Block, BlockKind, Channel, Community, CoreError, CustomStatus, Directory, Embed, EmbedField,
     EmbedMedia, File, Focus, MemberRow, Members, Message, Notice, Own, Page, Person, Reaction,
-    Reply, Rules, Run, RunKind, ServerEmoji, Sticker, Volume,
+    Relationship, Reply, Rules, Run, RunKind, ServerEmoji, Sticker, Volume,
 };
 pub use gateway::{End, News, Pace, Watch};
 pub use handoff::{Handoff, HandoffStatus};
@@ -28,5 +29,6 @@ pub use own::Change;
 pub use profile::{GuildMemberProfile, MutualGuild, Profile, ProfileDetails, ProfileUser};
 pub use room::{Ask, RoomNews};
 pub use secret::Secret;
+pub use social::{InviteAccepted, InviteInfo, parse_invite_code};
 pub use transfer::Transfer;
 pub use write::{Draft, Emoji};

@@ -117,11 +117,28 @@ pub struct Person {
     pub avatar: String,
 }
 
+/// A relationship with another person: 1 friend, 2 blocked, 3 incoming request, 4 outgoing request.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+pub struct Relationship {
+    pub id: String,
+    pub kind: u64,
+    pub user: Person,
+}
+
+impl Relationship {
+    pub const FRIEND: u64 = 1;
+    pub const BLOCKED: u64 = 2;
+    pub const INCOMING: u64 = 3;
+    pub const OUTGOING: u64 = 4;
+}
+
 /// Every place the account can open, in the order to show it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize)]
 pub struct Directory {
     pub communities: Vec<Community>,
     pub direct: Vec<Channel>,
+    #[serde(default)]
+    pub relationships: Vec<Relationship>,
 }
 
 /// What the app has on the screen. Any of it can be empty, for none.

@@ -31,6 +31,14 @@ pub struct Rules {
     pub channels: std.Map<str, Volume>
 }
 
+/// A relationship with another person: 1 friend, 2 blocked, 3 incoming request, 4 outgoing request.
+@derive(std.Json)
+pub struct Relationship {
+    pub id: str
+    pub kind: u64
+    pub user: Person
+}
+
 @derive(std.Json)
 pub struct Reads {
     /// The account's own ID.
@@ -39,6 +47,7 @@ pub struct Reads {
     /// By community, with direct messages under an empty ID.
     pub rules: std.Map<str, Rules>
     pub blocked: Vec<str>
+    pub relationships: Vec<Relationship>
     /// The caller's clock, in milliseconds since 1970.
     pub now: u64
     /// Whether the account has MFA enabled.
@@ -96,17 +105,21 @@ priv struct WireRulesFrame { priv d: WireRules }
 priv struct WireMark { priv id: str, priv mention_count: Option<u64>, priv last_message_id: Option<str> }
 
 @derive(std.Json)
-priv struct Relationship { priv id: str, @std.Json(rename: "type") priv kind: Option<u64> }
+priv struct WireRelationship {
+    priv id: str
+    @std.Json(rename: "type") priv kind: Option<u64>
+    priv user: Option<WireUser>
+}
 
 @derive(std.Json)
-priv struct RelationshipFrame { priv d: Relationship }
+priv struct WireRelationshipFrame { priv d: WireRelationship }
 
 @derive(std.Json)
 priv struct ReadsReady {
     priv user: Option<WireUser>
     priv read_states: Option<Vec<WireMark>>
     priv user_guild_settings: Option<Vec<WireRules>>
-    priv relationships: Option<Vec<Relationship>>
+    priv relationships: Option<Vec<WireRelationship>>
 }
 
 @derive(std.Json)
@@ -142,7 +155,15 @@ priv struct Incoming {
 priv struct IncomingFrame { priv d: Incoming }
 
 pub fn new_reads() -> Reads {
-    Reads { me: "", marks: std.Map.new(), rules: std.Map.new(), blocked: Vec.new(), now: 0, mfa_enabled: false }
+    Reads {
+        me: ""
+        marks: std.Map.new()
+        rules: std.Map.new()
+        blocked: Vec.new()
+        relationships: Vec.new()
+        now: 0
+        mfa_enabled: false
+    }
 }
 
 /// Reads everything from a Ready.
@@ -165,10 +186,25 @@ pub fn read_reads(frame: str, now: u64) -> Reads fails { std.json.Bad } {
     }
     if ready.d.relationships is Some(people) {
         for one in people {
-            if (one.kind ?? 0) == BLOCKED { reads.blocked.push(one.id.clone()) }
+            put_relationship(mut reads, one)
         }
     }
     reads
+}
+
+priv fn put_relationship(mut reads: Reads, wire: WireRelationship) {
+    let kind = wire.kind ?? 0
+    reads.blocked.retain(|id: str| -> bool { id != wire.id })
+    if kind == BLOCKED { reads.blocked.push(wire.id.clone()) }
+    let existing = Person { id: wire.id.clone(), name: "", avatar: "" }
+    for old in reads.relationships {
+        if old.id == wire.id { existing = old.user.clone() }
+    }
+    let who = if wire.user is Some(u) { person(u) } else { existing }
+    reads.relationships.retain(|one: Relationship| -> bool { one.id != wire.id })
+    if kind != 0 {
+        reads.relationships.push(Relationship { id: wire.id.clone(), kind: kind, user: who })
+    }
 }
 
 priv fn put_rules(mut reads: Reads, wire: WireRules) {
@@ -225,12 +261,14 @@ pub fn update_reads(mut reads: Reads, mut directory: Directory, event: str, fram
         put_rules(mut reads, changed.d)
         true
     } else if event == "RELATIONSHIP_ADD" || event == "RELATIONSHIP_UPDATE" || event == "RELATIONSHIP_REMOVE" {
-        let changed = std.json.decode<RelationshipFrame>(frame)?
-        reads.blocked.retain(|id: str| -> bool { id != changed.d.id })
-        if event != "RELATIONSHIP_REMOVE" && (changed.d.kind ?? 0) == BLOCKED {
-            reads.blocked.push(changed.d.id.clone())
+        let changed = std.json.decode<WireRelationshipFrame>(frame)?
+        if event == "RELATIONSHIP_REMOVE" {
+            reads.blocked.retain(|id: str| -> bool { id != changed.d.id })
+            reads.relationships.retain(|one: Relationship| -> bool { one.id != changed.d.id })
+        } else {
+            put_relationship(mut reads, changed.d)
         }
-        false
+        true
     } else if event == "PASSIVE_UPDATES" {
         let news = std.json.decode<PassiveFrame>(frame)?
         let changed = false

@@ -12,7 +12,7 @@ pub struct Instance {
     /// Has the version, and no slash at the end.
     pub(crate) api: String,
     gateway: String,
-    webapp: String,
+    pub(crate) webapp: String,
     /// Where community icons and user avatars are served, if announced.
     media: Option<String>,
 }

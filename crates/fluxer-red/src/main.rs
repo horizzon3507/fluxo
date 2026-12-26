@@ -18,6 +18,7 @@ mod profile;
 mod service;
 mod session;
 mod settings;
+mod social;
 
 use std::{sync::Arc, time::Duration};
 
