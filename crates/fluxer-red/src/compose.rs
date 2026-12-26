@@ -619,6 +619,11 @@ fn tidy(words: &str) -> &str {
     words[start..].trim_end()
 }
 
+/// Tells the person why the server didn't take a change.
+pub fn explain(error: &NetError) -> String {
+    why(refusal(error))
+}
+
 fn refusal(error: &NetError) -> Refusal {
     match error {
         NetError::Unreachable(_) => Refusal::Offline,

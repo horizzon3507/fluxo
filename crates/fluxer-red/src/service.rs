@@ -14,8 +14,8 @@ use std::{
 };
 
 use fluxer_red_net::{
-    Ask, Asset, Attachment, Draft, Emoji, End, Focus, Handoff, HandoffStatus, Instance, NetError,
-    News, Notice, Pace, RoomNews, Secret, Transfer, Watch,
+    Ask, Asset, Attachment, Change, Draft, Emoji, End, Focus, Handoff, HandoffStatus, Instance,
+    NetError, News, Notice, Pace, RoomNews, Secret, Transfer, Watch,
 };
 use rune::{
     credentials::Credentials,
@@ -296,6 +296,16 @@ impl Service {
         }));
     }
 
+    /// Changes the account itself. What is new comes through the live connection.
+    pub fn change(&mut self, attempt: Attempt, token: Secret, change: Change) {
+        let (work, report) = (self.work.clone(), self.report.clone());
+        self.keep(spawn("change", move || {
+            let result = Instance::discover(&work.address)
+                .and_then(|instance| instance.change(&token, &change));
+            report(attempt, Answer::Changed(change, result));
+        }));
+    }
+
     /// Says that the account is writing. Nothing is lost if it doesn't get there.
     pub fn tell_typing(&self, token: Secret, channel: String) {
         let work = self.work.clone();
@@ -534,6 +544,7 @@ impl Work {
                     let mut tell = |news| match news {
                         News::Live(directory) => show(Answer::Live(directory)),
                         News::Members(list) => show(Answer::Members(list)),
+                        News::Own(own) => show(Answer::Own(own)),
                         News::Down => show(Answer::Down),
                         News::Up => self.ask_room(Ask::Refresh),
                         News::Notice(notice) => notify(notice),

@@ -36,6 +36,10 @@ pub(crate) struct State {
     /// The last message read in each channel and the mentions after it.
     reads: HashMap<String, (String, u64)>,
     settings: Vec<Value>,
+    pub user: Value,
+    pub user_settings: Value,
+    /// The status the last client said it has.
+    pub shown_status: Option<String>,
     /// The people of the first community, as ID, name and status.
     members: Vec<(String, String, String)>,
     /// Milliseconds, as Hello says it.
@@ -73,6 +77,8 @@ impl Default for State {
         let channel = |id: &str, kind: u64, name: &str, parent: Option<&str>, position: u64| json!({ "id": id, "type": kind, "name": name, "parent_id": parent, "position": position });
         // VIEW_CHANNEL (1024) | SEND_MESSAGES (2048) | READ_MESSAGE_HISTORY (65536) | ADD_REACTIONS (64) | ATTACH_FILES (32768)
         let everyone = "101440";
+        // The same and CHANGE_NICKNAME (1 << 26)
+        let named = "67210304";
         // MANAGE_MESSAGES (8192)
         let moderator = "8192";
         Self {
@@ -84,7 +90,7 @@ impl Default for State {
                     "id": "10",
                     "properties": { "name": "Fluxer em Português", "icon": "ico-fluxer", "owner_id": "2" },
                     "roles": [
-                        { "id": "10", "name": "@everyone", "permissions": everyone, "color": 0, "position": 0 },
+                        { "id": "10", "name": "@everyone", "permissions": named, "color": 0, "position": 0 },
                         { "id": "90", "name": "Equipe", "permissions": moderator, "color": 0xE06C75, "position": 2 },
                         { "id": "91", "name": "Membros", "permissions": everyone, "color": 0x61AFEF, "position": 1 },
                     ],
@@ -143,6 +149,9 @@ impl Default for State {
                 ("201".into(), ("901".into(), 0)),
             ]),
             settings: Vec::new(),
+            user: crate::user(),
+            user_settings: json!({ "status": "online", "custom_status": null, "theme": "dark" }),
+            shown_status: None,
             members: [
                 ("1", "Marina", "online"),
                 ("2", "Bia", "idle"),
@@ -239,6 +248,12 @@ impl Mock {
 }
 
 impl State {
+    pub fn own_member(&mut self, community: &str) -> Option<&mut Value> {
+        let guild = self.guilds.iter_mut().find(|g| g["id"] == community)?;
+        let mut members = guild["members"].as_array_mut()?.iter_mut();
+        members.find(|member| member["user"]["id"] == "1")
+    }
+
     pub fn dispatch(&mut self, event: &str, body: &Value) {
         if event == "MESSAGE_CREATE" {
             self.count(body);
@@ -599,7 +614,8 @@ fn hear(message: &Value, state: &mut crate::State, session: &mut Option<(String,
                 json!({
                     "session_id": id,
                     "version": 1,
-                    "user": crate::user(),
+                    "user": gateway.user,
+                    "user_settings": gateway.user_settings,
                     "guilds": gateway.guilds,
                     "private_channels": gateway.direct,
                     "read_states": gateway.reads.iter().map(|(id, (last, mentions))| json!({
@@ -630,6 +646,10 @@ fn hear(message: &Value, state: &mut crate::State, session: &mut Option<(String,
             }
             old.push("RESUMED", Value::Null);
             *session = Some((id.to_owned(), seq));
+            Heard::Nothing
+        }
+        Some(3) => {
+            gateway.shown_status = body["status"].as_str().map(str::to_owned);
             Heard::Nothing
         }
         Some(14) => {

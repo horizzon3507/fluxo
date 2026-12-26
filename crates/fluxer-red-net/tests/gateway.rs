@@ -5,7 +5,9 @@ use std::{
 };
 
 use fluxer_red_mock::Mock;
-use fluxer_red_net::{Directory, End, Focus, Instance, News, Pace, Secret, Watch};
+use fluxer_red_net::{
+    Change, CustomStatus, Directory, End, Focus, Instance, News, Own, Pace, Secret, Watch,
+};
 use serde_json::json;
 
 const LIMIT: Duration = Duration::from_secs(10);
@@ -48,7 +50,7 @@ impl Bench {
     fn next(&self) -> News {
         loop {
             match self.news.recv_timeout(LIMIT).expect("news") {
-                News::Up | News::Event(_) | News::Notice(_) => {}
+                News::Up | News::Event(_) | News::Notice(_) | News::Own(_) => {}
                 news => return news,
             }
         }
@@ -385,4 +387,76 @@ fn icons_avatars_and_role_colors_arrive_and_assets_download() {
     );
     assert_eq!((bia.avatar.as_str(), bia.color), ("ava-bia", 0x61AFEF));
     assert_eq!((caio.avatar.as_str(), caio.color), ("", 0));
+}
+
+/// Waits for the account to look like this.
+fn own(bench: &Bench, what: impl Fn(&Own) -> bool) -> Own {
+    loop {
+        if let News::Own(own) = bench.news.recv_timeout(LIMIT).expect("news")
+            && what(&own)
+        {
+            return *own;
+        }
+    }
+}
+
+#[test]
+fn a_change_reaches_the_server_and_comes_back() {
+    let mock = Mock::start();
+    let token = mock.sign_in();
+    let instance = Instance::discover(mock.address()).unwrap();
+    let secret = Secret::new(token.clone());
+    let bench = Bench::new(mock, token);
+    let first = own(&bench, |_| true);
+    assert_eq!(
+        (first.name.as_str(), first.status.as_str()),
+        ("Marina", "online")
+    );
+    assert_eq!(first.fixed, ["11"]);
+
+    let change = |change| instance.change(&secret, &change).unwrap();
+    change(Change::Status("dnd".into()));
+    own(&bench, |own| own.status == "dnd");
+    // Others only see it if the session says so.
+    bench.wait_for(|mock| mock.shown_status().as_deref() == Some("dnd"));
+    let custom = CustomStatus {
+        text: "Lendo".into(),
+        emoji: "📚".into(),
+        ..CustomStatus::default()
+    };
+    change(Change::Custom(custom.clone()));
+    assert_eq!(
+        own(&bench, |own| !own.custom.text.is_empty()).custom,
+        custom
+    );
+    change(Change::Custom(CustomStatus::default()));
+    own(&bench, |own| own.custom == CustomStatus::default());
+    assert!(bench.mock.account_settings()["custom_status"].is_null());
+    change(Change::Profile {
+        name: "Mari".into(),
+        pronouns: "ela".into(),
+        bio: String::new(),
+    });
+    own(&bench, |own| own.name == "Mari" && own.pronouns == "ela");
+    assert!(bench.mock.account()["bio"].is_null());
+    change(Change::Nick {
+        community: "10".into(),
+        nick: "Nina".into(),
+    });
+    own(&bench, |own| own.nicks["10"] == "Nina");
+    assert_eq!(bench.mock.nick("10").as_deref(), Some("Nina"));
+}
+
+#[test]
+fn a_change_from_another_client_arrives() {
+    let bench = Bench::live();
+    bench
+        .mock
+        .change("users/@me/settings", &json!({ "status": "idle" }));
+    own(&bench, |own| own.status == "idle");
+    bench.wait_for(|mock| mock.shown_status().as_deref() == Some("idle"));
+    bench
+        .mock
+        .change("users/@me", &json!({ "global_name": "M" }));
+    own(&bench, |own| own.name == "M");
 }

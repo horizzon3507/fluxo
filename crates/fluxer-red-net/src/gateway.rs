@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use fluxer_red_core::{Close, CoreError, Directory, Focus, Gateway, Members, Notice, Step};
+use fluxer_red_core::{Close, CoreError, Directory, Focus, Gateway, Members, Notice, Own, Step};
 use tungstenite::{
     Error, HandshakeError, Message, WebSocket,
     client::IntoClientRequest,
@@ -40,6 +40,8 @@ pub enum News {
     Event(String),
     /// A new message the account wants to hear about.
     Notice(Notice),
+    /// The account itself, at the start and when it changes.
+    Own(Box<Own>),
     /// The member list that is open, or one that was open just before.
     Members(Members),
     /// The connection dropped, and another one is on the way.
@@ -205,6 +207,7 @@ fn connection(
     let mut up = false;
     // The last message about the open community may have gone down with the old connection.
     let mut tell_again = false;
+    let mut own = None;
     loop {
         if !watch.catch_up() {
             goodbye(&mut socket);
@@ -290,10 +293,14 @@ fn connection(
                     if step != Step::Synced {
                         (up, tell_again) = (true, true);
                     }
+                    tell_own(gateway, &mut own, tell)?;
                     tell(News::Live(gateway.directory()?));
                     tell(News::Up);
+                    out = gateway.presence()?;
                 }
                 Ok(Step::Directory) => {
+                    tell_own(gateway, &mut own, tell)?;
+                    out = gateway.presence()?;
                     tell(News::Live(gateway.directory()?));
                     // A new message can also move its conversation up.
                     tell(News::Event(frame.to_string()));
@@ -324,6 +331,20 @@ fn connection(
             return Ok(dropped(error));
         }
     }
+}
+
+/// Reports the account if it isn't the `last` one.
+fn tell_own(
+    gateway: &mut Gateway,
+    last: &mut Option<Own>,
+    tell: &mut dyn FnMut(News),
+) -> Result<(), CoreError> {
+    let own = gateway.own()?;
+    if last.as_ref() != Some(&own) {
+        *last = Some(own.clone());
+        tell(News::Own(Box::new(own)));
+    }
+    Ok(())
 }
 
 /// Also returns a second handle to the socket, to set how long a read waits.

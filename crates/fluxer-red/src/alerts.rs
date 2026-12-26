@@ -155,8 +155,8 @@ impl State {
         Some(Notification::new(&notice.channel, title).body(text))
     }
 
-    fn notice_words(&self, notice: &Notice) -> Option<(String, String)> {
-        if !self.prefs.now.notify {
+    pub fn notice_words(&self, notice: &Notice) -> Option<(String, String)> {
+        if !self.prefs.now.notify || self.status() == Some("dnd") {
             return None;
         }
         let directory = self.directory()?;

@@ -1,0 +1,67 @@
+namespace fluxer_red_core
+
+priv fn signed_in() -> Gateway fails { std.Malformed, std.json.Bad } {
+    let g = new_gateway()
+    let user = "{\"id\":\"1\",\"username\":\"marina\",\"global_name\":\"Marina\",\"avatar\":null,\"bio\":\"Oi\",\"pronouns\":null}"
+    let settings = "{\"status\":\"dnd\",\"custom_status\":{\"text\":\"Lendo\",\"emoji_name\":\"📚\",\"emoji_id\":null,\"expires_at\":null},\"theme\":\"dark\"}"
+    let one = "{\"id\":\"10\",\"properties\":{\"name\":\"Um\",\"owner_id\":\"2\"},\"roles\":[{\"id\":\"10\",\"permissions\":\"67108864\"}],\"members\":[{\"user\":{\"id\":\"2\"},\"nick\":\"Bibi\"},{\"user\":{\"id\":\"1\"},\"nick\":\"Mari\",\"roles\":[]}]}"
+    let two = "{\"id\":\"11\",\"properties\":{\"name\":\"Dois\",\"owner_id\":\"2\"},\"roles\":[{\"id\":\"11\",\"permissions\":\"1024\"}],\"members\":[{\"user\":{\"id\":\"1\"},\"nick\":null,\"roles\":[]}]}"
+    let ready = "{\"op\":0,\"s\":1,\"t\":\"READY\",\"d\":{\"session_id\":\"abc\",\"user\":$user,\"user_settings\":$settings,\"guilds\":[$one,$two]}}"
+    let _ = receive(mut g, std.bytes.of_str(ready), 1)?
+    g
+}
+
+priv fn hear_own(mut g: Gateway, name: str, body: str) -> Step fails { std.Malformed, std.json.Bad } {
+    receive(mut g, std.bytes.of_str("{\"op\":0,\"s\":2,\"t\":\"$name\",\"d\":$body}"), 1)?
+}
+
+priv fn nick_in(g: Gateway, guild: str) -> str { (g.own.nicks.lookup(guild) ?? "none").clone() }
+
+test "the account comes with the session" {
+    let g = signed_in()?
+    assert g.own.name == "Marina"
+    assert g.own.bio == "Oi"
+    assert g.own.pronouns == ""
+    assert g.own.status == "dnd"
+    assert g.own.custom.text == "Lendo"
+    assert g.own.custom.emoji == "📚"
+    assert nick_in(g, "10") == "Mari"
+    assert nick_in(g, "11") == ""
+    let now = own_now(g.own, g.directory.communities, "1")
+    assert now.fixed.len() == 1
+    assert now.fixed[0] == "11"
+}
+
+test "changes made in another client arrive" {
+    let g = signed_in()?
+    assert hear_own(mut g, "USER_UPDATE", "{\"id\":\"1\",\"username\":\"marina\",\"global_name\":null,\"bio\":null,\"pronouns\":\"ela\"}")? == .Directory
+    assert g.own.name == ""
+    assert g.own.bio == ""
+    assert g.own.pronouns == "ela"
+    assert hear_own(mut g, "USER_SETTINGS_UPDATE", "{\"status\":\"idle\",\"custom_status\":null}")? == .Directory
+    assert g.own.status == "idle"
+    assert g.own.custom.text == ""
+    assert hear_own(mut g, "GUILD_MEMBER_UPDATE", "{\"guild_id\":\"11\",\"user\":{\"id\":\"1\"},\"nick\":\"Nina\",\"roles\":[]}")? == .Directory
+    assert nick_in(g, "11") == "Nina"
+}
+
+test "other people do not change the account" {
+    let g = signed_in()?
+    assert hear_own(mut g, "USER_UPDATE", "{\"id\":\"2\",\"username\":\"bia\"}")? == .Event
+    let _ = hear_own(mut g, "GUILD_MEMBER_UPDATE", "{\"guild_id\":\"10\",\"user\":{\"id\":\"2\"},\"nick\":\"Outra\",\"roles\":[]}")?
+    assert g.own.username == "marina"
+    assert nick_in(g, "10") == "Mari"
+}
+
+test "the status goes out as the server reads it" {
+    let g = signed_in()?
+    assert presence(g.own) == "{\"op\":3,\"d\":{\"status\":\"dnd\",\"afk\":false,\"mobile\":false}}"
+}
+
+test "a status can have an end" {
+    let g = signed_in()?
+    assert hear_own(mut g, "USER_SETTINGS_UPDATE", "{\"status\":\"dnd\",\"status_resets_at\":\"2030-01-01T00:00:00Z\",\"status_resets_to\":\"idle\"}")? == .Directory
+    assert g.own.status == "dnd"
+    assert g.own.status_until == "2030-01-01T00:00:00Z"
+    assert g.own.status_after == "idle"
+}

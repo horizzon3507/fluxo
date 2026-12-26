@@ -1,0 +1,198 @@
+/// The account itself: its profile, its status and its name in each community.
+namespace fluxer_red_core
+
+@derive(std.Json)
+pub struct Own {
+    pub username: str
+    /// The display name, or empty.
+    pub name: str
+    /// The avatar hash on the media CDN, or empty.
+    pub avatar: str
+    pub bio: str
+    pub pronouns: str
+    /// `online`, `idle`, `dnd` or `invisible`.
+    pub status: str
+    /// When the status ends and the one that comes after it, as the server writes them, or empty.
+    pub status_until: str
+    pub status_after: str
+    pub custom: CustomStatus
+    /// The nickname in each community, or empty where there is none.
+    pub nicks: std.Map<str, str>
+    /// The communities that don't let the account change its nickname. Only `own_now` fills it.
+    pub fixed: Vec<str>
+}
+
+/// The line under the name. Any of it can be empty.
+@derive(std.Json)
+pub struct CustomStatus {
+    pub text: str
+    /// The emoji itself, or the name of a custom one.
+    pub emoji: str
+    /// Of a custom emoji.
+    pub emoji_id: str
+    /// When it ends, as the server writes it.
+    pub until: str
+}
+
+priv const CHANGE_NICKNAME: u64 = 67108864
+
+@derive(std.Json)
+priv struct WireOwn {
+    priv id: str
+    priv username: Option<str>
+    priv global_name: Option<str>
+    priv avatar: Option<str>
+    priv bio: Option<str>
+    priv pronouns: Option<str>
+}
+
+@derive(std.Json)
+priv struct WireOwnFrame { priv d: WireOwn }
+
+@derive(std.Json)
+priv struct WireCustom {
+    priv text: Option<str>
+    priv emoji_name: Option<str>
+    priv emoji_id: Option<str>
+    priv expires_at: Option<str>
+}
+
+@derive(std.Json)
+priv struct WireSettings {
+    priv status: Option<str>
+    priv status_resets_at: Option<str>
+    priv status_resets_to: Option<str>
+    priv custom_status: Option<WireCustom>
+}
+
+@derive(std.Json)
+priv struct WireSettingsFrame { priv d: WireSettings }
+
+@derive(std.Json)
+priv struct Named { priv user: Option<WireUser>, priv nick: Option<str> }
+
+@derive(std.Json)
+priv struct NamedGuild { priv id: str, priv members: Option<Vec<Named>> }
+
+@derive(std.Json)
+priv struct NamedGuildFrame { priv d: NamedGuild }
+
+@derive(std.Json)
+priv struct NamedUpdate { priv guild_id: str, priv user: WireUser, priv nick: Option<str> }
+
+@derive(std.Json)
+priv struct NamedUpdateFrame { priv d: NamedUpdate }
+
+@derive(std.Json)
+priv struct OwnReady {
+    priv user: Option<WireOwn>
+    priv user_settings: Option<WireSettings>
+    priv guilds: Vec<NamedGuild>
+}
+
+@derive(std.Json)
+priv struct OwnReadyFrame { priv d: OwnReady }
+
+@derive(std.Json)
+priv struct Presence { priv status: str, priv afk: bool, priv mobile: bool }
+
+@derive(std.Json)
+priv struct PresenceFrame { priv op: u64, priv d: Presence }
+
+pub fn new_own() -> Own {
+    Own {
+        username: ""
+        name: ""
+        avatar: ""
+        bio: ""
+        pronouns: ""
+        status: "online"
+        status_until: ""
+        status_after: ""
+        custom: CustomStatus { text: "", emoji: "", emoji_id: "", until: "" }
+        nicks: std.Map.new()
+        fixed: Vec.new()
+    }
+}
+
+/// Reads everything from a Ready.
+pub fn read_own(frame: str) -> Own fails { std.json.Bad } {
+    let ready = std.json.decode<OwnReadyFrame>(frame)?.d
+    let own = new_own()
+    if ready.user_settings is Some(settings) { put_settings(mut own, settings) }
+    if ready.user is Some(user) {
+        put_profile(mut own, user)
+        for guild in ready.guilds { put_nicks(mut own, guild, user.id) }
+    }
+    own
+}
+
+/// Applies one event. `me` is the account's ID. Returns whether it is about the account.
+pub fn update_own(mut own: Own, event: str, frame: str, me: str) -> bool fails { std.json.Bad } {
+    if event == "USER_UPDATE" {
+        let user = std.json.decode<WireOwnFrame>(frame)?.d
+        if user.id != me { return false }
+        put_profile(mut own, user)
+        true
+    } else if event == "USER_SETTINGS_UPDATE" {
+        put_settings(mut own, std.json.decode<WireSettingsFrame>(frame)?.d)
+        true
+    } else if event == "GUILD_CREATE" || event == "GUILD_SYNC" {
+        put_nicks(mut own, std.json.decode<NamedGuildFrame>(frame)?.d, me)
+        true
+    } else if event == "GUILD_MEMBER_UPDATE" {
+        let member = std.json.decode<NamedUpdateFrame>(frame)?.d
+        if member.user.id != me { return false }
+        own.nicks.insert(member.guild_id.clone(), (member.nick ?? "").clone())
+        true
+    } else {
+        false
+    }
+}
+
+/// A copy that also says where the nickname can't change.
+pub fn own_now(own: Own, communities: Vec<Community>, me: str) -> Own {
+    let out = own.clone()
+    for community in communities {
+        if base_permissions(community, me) & CHANGE_NICKNAME == 0 { out.fixed.push(community.id.clone()) }
+    }
+    out
+}
+
+/// The message that shows the status to others. The server doesn't move an open session by itself.
+pub fn presence(own: Own) -> str {
+    std.json.encode(PresenceFrame { op: 3, d: Presence { status: own.status.clone(), afk: false, mobile: false } })
+}
+
+priv fn put_profile(mut own: Own, user: WireOwn) {
+    own.username = (user.username ?? "").clone()
+    own.name = (user.global_name ?? "").clone()
+    own.avatar = (user.avatar ?? "").clone()
+    own.bio = (user.bio ?? "").clone()
+    own.pronouns = (user.pronouns ?? "").clone()
+}
+
+priv fn put_settings(mut own: Own, settings: WireSettings) {
+    if settings.status is Some(status) { own.status = status.clone() }
+    own.status_until = (settings.status_resets_at ?? "").clone()
+    own.status_after = (settings.status_resets_to ?? "").clone()
+    own.custom = CustomStatus { text: "", emoji: "", emoji_id: "", until: "" }
+    if settings.custom_status is Some(custom) {
+        own.custom = CustomStatus {
+            text: (custom.text ?? "").clone()
+            emoji: (custom.emoji_name ?? "").clone()
+            emoji_id: (custom.emoji_id ?? "").clone()
+            until: (custom.expires_at ?? "").clone()
+        }
+    }
+}
+
+priv fn put_nicks(mut own: Own, guild: NamedGuild, me: str) {
+    if guild.members is Some(members) {
+        for member in members {
+            if member.user is Some(user) {
+                if user.id == me { own.nicks.insert(guild.id.clone(), (member.nick ?? "").clone()) }
+            }
+        }
+    }
+}

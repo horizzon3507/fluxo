@@ -1,6 +1,6 @@
 //! Who is signed in, and how the app gets there.
 
-use fluxer_red_net::{Directory, Members, Secret, User};
+use fluxer_red_net::{Change, Directory, Members, NetError, Own, Secret, User};
 use rune::machine::{Attempt, Effects, Seq};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,11 +78,17 @@ pub enum Event {
 pub enum Answer {
     NothingSaved,
     Unconfirmed,
-    Code { code: String, page: String },
+    Code {
+        code: String,
+        page: String,
+    },
     SignedIn(Account),
     Failed(Problem),
     Live(Directory),
     Members(Members),
+    Own(Box<Own>),
+    /// The server took a change to the account, or not.
+    Changed(Change, Result<(), NetError>),
     Down,
     Outdated,
 }
@@ -181,7 +187,12 @@ impl Session {
                 problem: Some(problem),
             },
             // These only come once signed in.
-            Answer::Live(_) | Answer::Members(_) | Answer::Down | Answer::Outdated => {
+            Answer::Live(_)
+            | Answer::Members(_)
+            | Answer::Own(_)
+            | Answer::Changed(..)
+            | Answer::Down
+            | Answer::Outdated => {
                 return effects;
             }
         };

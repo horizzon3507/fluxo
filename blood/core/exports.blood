@@ -132,6 +132,28 @@ pub fn gateway_directory_abi(handle: u64, now: u64, mut out: [u8]) -> i64 {
     write_whole(directory, mut out)
 }
 
+/// Writes the account itself to `out` as JSON. Returns its length as `fluxer_red_gateway_hail` does.
+@export("fluxer_red_gateway_own")
+pub fn gateway_own_abi(handle: u64, mut out: [u8]) -> i64 {
+    let own = std.hot.with_box_mut<Gateway, str>(handle, |mut g: Gateway| -> str {
+        std.json.encode(own_now(g.own, g.directory.communities, g.reads.me))
+    })
+    write_whole(own, mut out)
+}
+
+/// Writes the message that shows the account's status to others to `out`, if it changed since the last one.
+/// Returns its length, or 0 if there is nothing to say.
+@export("fluxer_red_gateway_presence")
+pub fn gateway_presence_abi(handle: u64, mut out: [u8]) -> i64 {
+    let message = std.hot.with_box_mut<Gateway, str>(handle, |mut g: Gateway| -> str {
+        if g.shown == g.own.status { "" } else {
+            g.shown = g.own.status.clone()
+            presence(g.own)
+        }
+    })
+    write_whole(message, mut out)
+}
+
 /// Writes what the last frame wants the account to be told to `out` as JSON. Returns its length as
 /// `fluxer_red_gateway_hail` does, or 0 if there is nothing to tell.
 @export("fluxer_red_gateway_notice")

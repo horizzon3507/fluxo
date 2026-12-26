@@ -51,6 +51,8 @@ unsafe extern "C" {
     fn fluxer_red_gateway_directory(handle: u64, now: u64, out: *mut u8, out_len: usize) -> i64;
     fn fluxer_red_gateway_notice(handle: u64, out: *mut u8, out_len: usize) -> i64;
     fn fluxer_red_gateway_members(handle: u64, out: *mut u8, out_len: usize) -> i64;
+    fn fluxer_red_gateway_own(handle: u64, out: *mut u8, out_len: usize) -> i64;
+    fn fluxer_red_gateway_presence(handle: u64, out: *mut u8, out_len: usize) -> i64;
     fn fluxer_red_gateway_close(handle: u64, code: u64) -> i64;
     fn fluxer_red_room_new(
         channel: *const u8,
@@ -173,6 +175,20 @@ impl Handle {
     pub fn members(&mut self, out: &mut [u8]) -> Result<i64, CoreError> {
         // SAFETY: as in `receive`.
         let result = unsafe { fluxer_red_gateway_members(self.0, out.as_mut_ptr(), out.len()) };
+        check_trap()?;
+        Ok(result)
+    }
+
+    pub fn own(&mut self, out: &mut [u8]) -> Result<i64, CoreError> {
+        // SAFETY: as in `receive`.
+        let result = unsafe { fluxer_red_gateway_own(self.0, out.as_mut_ptr(), out.len()) };
+        check_trap()?;
+        Ok(result)
+    }
+
+    pub fn presence(&mut self, out: &mut [u8]) -> Result<i64, CoreError> {
+        // SAFETY: as in `receive`.
+        let result = unsafe { fluxer_red_gateway_presence(self.0, out.as_mut_ptr(), out.len()) };
         check_trap()?;
         Ok(result)
     }

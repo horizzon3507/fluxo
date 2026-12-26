@@ -21,7 +21,7 @@ use crate::{
     app::State,
     avatars, chat, login, people,
     session::{Account, Event},
-    settings,
+    settings::{self, profile::status_dot},
 };
 
 /// A list that opened under a resting pointer would close with the press meant to open it.
@@ -319,6 +319,7 @@ fn channels(
     open.map(|c| c.id.as_str()).hash(&mut h);
     online.hash(&mut h);
     account.user.display_name().hash(&mut h);
+    s.status().hash(&mut h);
     s.avatars
         .version(avatars::account_asset(&account.user).as_ref())
         .hash(&mut h);
@@ -415,6 +416,7 @@ fn channels(
                         .min_w(0.0)
                         .truncate(),
                 )
+                .children(s.status().map(|status| status_dot(status, k)))
                 .child(settings::button(k))
                 .child(
                     Button::new("Sair")
