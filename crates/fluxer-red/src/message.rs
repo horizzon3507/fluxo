@@ -131,6 +131,7 @@ fn row_version(
         .version(avatars::person_asset(&message.author).as_ref())
         .hash(&mut h);
     s.role_color(&message.author.id).hash(&mut h);
+    crate::chat::is_highlighted(s, &message.id).hash(&mut h);
     s.desk.hash_message_state(&message.id, &mut h);
     h.finish()
 }
@@ -241,17 +242,24 @@ fn build(
     } else {
         avatars::face(s, avatars::person_asset(&message.author), author, FACE, k)
     };
-    out.child(
-        row()
-            .w_full()
-            .gap(12.0)
-            .px(16.0)
-            .pt(above)
-            .hover_group()
-            .child(side)
-            .child(words)
-            .child(compose::actions(s, message, k)),
-    )
+    let mut line = row()
+        .w_full()
+        .gap(12.0)
+        .px(16.0)
+        .pt(above)
+        .pb(if crate::chat::is_highlighted(s, &message.id) {
+            6.0
+        } else {
+            0.0
+        })
+        .hover_group()
+        .child(side)
+        .child(words)
+        .child(compose::actions(s, message, k));
+    if crate::chat::is_highlighted(s, &message.id) {
+        line = line.fill(k.c.bg_accent.alpha(0.18));
+    }
+    out.child(line)
 }
 
 /// Whether a person wrote it, and not the server.
@@ -285,12 +293,26 @@ fn answered(reply: &Reply, k: &Kit) -> El {
             reply.text
         )
     };
-    text(words)
-        .key("reply")
+    let label = text(words.clone())
         .font(k.ty.ui)
         .color(k.c.text_muted)
         .w_full()
-        .truncate()
+        .truncate();
+    if reply.id.is_empty() {
+        return label.key("reply");
+    }
+    let target = reply.id.clone();
+    row()
+        .key("reply")
+        .role("button")
+        .label(format!("Ir para a mensagem respondida: {words}"))
+        .focusable(true)
+        .focus_ring(2.0, 2.0, k.c.border_focus)
+        .w_full()
+        .radius(k.radius.sm)
+        .hover(k.c.bg_deep)
+        .child(label)
+        .on_press(move |s: &mut State, tx: &mut Tx| s.jump_to_message(&target, tx))
 }
 
 fn faint(words: &str, k: &Kit) -> El {
@@ -343,20 +365,38 @@ fn block(s: &State, message: &Message, block: &Block, k: &Kit) -> El {
         }
         BlockKind::Code if covered => words.font(k.ty.body),
         BlockKind::Code => {
-            let code = block.runs.iter().map(|run| run.text.as_str());
+            let code: String = block.runs.iter().map(|run| run.text.as_str()).collect();
+            let copy_text = code.clone();
             col()
                 .w_full()
                 .padding(10.0)
+                .gap(6.0)
                 .radius(k.radius.md)
                 .fill(k.c.bg_deep)
                 .border(1.0, k.c.border_muted)
                 .child(
-                    text(code.collect::<String>())
-                        .font(k.ty.mono)
-                        .color(k.c.text_base)
+                    row()
                         .w_full()
-                        .wrap()
-                        .selectable(true),
+                        .items_start()
+                        .gap(8.0)
+                        .child(
+                            text(code)
+                                .font(k.ty.mono)
+                                .color(k.c.text_base)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .wrap()
+                                .selectable(true),
+                        )
+                        .child(
+                            rune_kit::Button::new("Copiar")
+                                .variant(rune_kit::ButtonVariant::Ghost)
+                                .on_press(move |_: &mut State, tx: &mut Tx| {
+                                    tx.copy(copy_text.clone());
+                                })
+                                .build(k)
+                                .key("copy-code"),
+                        ),
                 )
         }
     }

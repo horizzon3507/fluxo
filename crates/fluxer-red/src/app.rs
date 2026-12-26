@@ -253,6 +253,26 @@ impl State {
                 }
             }
             chat.on(news);
+            if let Some(target) = self
+                .chat
+                .as_ref()
+                .and_then(|chat| chat.pending_jump.clone())
+            {
+                let (present, more) = self
+                    .chat
+                    .as_ref()
+                    .and_then(|chat| chat.page())
+                    .map_or((false, false), |page| {
+                        (page.messages.iter().any(|m| m.id == target), page.more)
+                    });
+                if present {
+                    self.jump_to_message(&target, tx);
+                } else if more {
+                    self.ask_older(false);
+                } else if let Some(chat) = &mut self.chat {
+                    chat.pending_jump = None;
+                }
+            }
             self.confirm_sent();
             self.apply_pending();
             self.show_pictures();
@@ -304,6 +324,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         let page = home::view(s, account, directory, online, &k, cx);
         let mut layer = Vec::new();
         compose::overlays(s, &k, &mut layer);
+        pictures::overlay(s, &k, cx, &mut layer);
         settings::overlay(s, &k, &mut layer);
         return rune_kit::root(page, layer);
     }
@@ -312,7 +333,11 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 fn on_key(s: &mut State, key: &KeyEvent, _: &mut Tx) -> bool {
     if settings::is_shortcut(key) && s.directory().is_some() {
+        s.close_lightbox();
         s.open_settings();
+        return true;
+    }
+    if key.key == rune::Key::Escape && s.close_lightbox() {
         return true;
     }
     let hit = is_sidebar_toggle(key);
@@ -329,7 +354,8 @@ pub fn spec() -> AppSpec<State> {
         poll: Some(|s, clock, _| {
             let typing = s.poll_typing(clock);
             let people = s.people.poll(clock);
-            s.copied.poll(clock) || typing || people
+            let highlight = s.poll_highlight(clock);
+            s.copied.poll(clock) || typing || people || highlight
         }),
         scenes: &[
             ("signed-out", |_| {}),
@@ -373,6 +399,10 @@ pub fn spec() -> AppSpec<State> {
                 in_channel(s);
                 let message = pictures::sample(s);
                 s.chat = Some(sample_chat(vec![message]));
+            }),
+            ("chat-lightbox", |s| {
+                in_channel(s);
+                pictures::sample_lightbox(s);
             }),
             ("chat-mine", |s| {
                 in_channel(s);

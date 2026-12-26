@@ -8,7 +8,7 @@ use rune::{
     image::{Image, SurfaceFit},
     row, text,
 };
-use rune_kit::{Button, ButtonVariant, Kit};
+use rune_kit::{Button, ButtonVariant, Dialog, Kit};
 
 use crate::{
     app::State,
@@ -30,6 +30,19 @@ const LINES: usize = 4;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const MAX_COUNT: usize = 64;
 
+/// An image currently shown enlarged inside the app.
+#[derive(Clone)]
+pub struct Lightbox {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub width: u64,
+    pub height: u64,
+    pub size: u64,
+    /// True for embed images whose URL opens directly; false for message attachments.
+    pub external: bool,
+}
+
 /// The images of the open channel, by the ID of their file.
 #[derive(Default)]
 pub struct Pictures {
@@ -40,6 +53,8 @@ pub struct Pictures {
     unopened: Option<String>,
     /// Bumped each time a decoded image lands, so memos know when a file changed.
     next_rev: u64,
+    /// Enlarged image open inside the app, if any.
+    pub lightbox: Option<Lightbox>,
 }
 
 enum Picture {
@@ -53,6 +68,7 @@ impl Pictures {
     pub fn forget(&mut self) {
         self.all.clear();
         self.unopened = None;
+        self.lightbox = None;
     }
 
     pub fn image(&self, id: &str) -> Option<&Image> {
@@ -135,7 +151,11 @@ impl State {
                 }
             }
         }
-        let near_ids: Vec<String> = wants.iter().map(|(id, _, _)| id.clone()).collect();
+        let mut near_ids: Vec<String> = wants.iter().map(|(id, _, _)| id.clone()).collect();
+        if let Some(item) = &self.pictures.lightbox {
+            near_ids.push(format!("full:{}", item.id));
+            near_ids.push(item.id.clone());
+        }
         self.pictures.trim(&near_ids);
         let (Some(service), Session::SignedIn { account, .. }) = (&self.service, &self.session)
         else {
@@ -207,6 +227,139 @@ impl State {
             service.address(account.token.clone(), id.to_owned(), url.to_owned());
         }
     }
+
+    pub fn open_lightbox(&mut self, item: Lightbox) {
+        self.pictures.unopened = None;
+        let full_key = format!("full:{}", item.id);
+        let want_full = !item.url.is_empty()
+            && !self.pictures.all.contains_key(&full_key)
+            && (item.width == 0 || item.width > (WIDEST * SHARPNESS) as u64);
+        if want_full
+            && let (Some(service), Session::SignedIn { account, .. }) =
+                (&self.service, &self.session)
+        {
+            self.pictures.all.insert(full_key.clone(), Picture::Loading);
+            self.pictures.busy += 1;
+            let width = if item.width > 0 {
+                item.width.min(1600) as u32
+            } else {
+                1600
+            };
+            service.picture(account.token.clone(), full_key, item.url.clone(), width);
+        }
+        self.pictures.lightbox = Some(item);
+    }
+
+    pub fn close_lightbox(&mut self) -> bool {
+        self.pictures.lightbox.take().is_some()
+    }
+}
+
+/// Full-window in-app image viewer overlay.
+pub fn overlay(s: &State, k: &Kit, cx: &rune::Cx<State>, layer: &mut Vec<El>) {
+    let Some(item) = &s.pictures.lightbox else {
+        return;
+    };
+    let full_key = format!("full:{}", item.id);
+    let image = s
+        .pictures
+        .image(&full_key)
+        .or_else(|| s.pictures.image(&item.id));
+
+    let mut meta = item.name.clone();
+    if item.width > 0 && item.height > 0 {
+        meta.push_str(&format!(" · {}×{}", item.width, item.height));
+    }
+    if item.size > 0 {
+        meta.push_str(&format!(" · {}", bytes(item.size)));
+    }
+
+    let mut actions = row().w_full().items_center().justify_end().gap(8.0);
+    if let Some(img) = image {
+        let img = img.clone();
+        actions = actions.child(
+            Button::new("Copiar imagem")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |_: &mut State, tx: &mut Tx| tx.copy_image(&img))
+                .build(k)
+                .key("lightbox-copy"),
+        );
+    }
+    if !item.url.is_empty() {
+        let (id, url, external) = (item.id.clone(), item.url.clone(), item.external);
+        actions = actions.child(
+            Button::new("Abrir no navegador")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    if external {
+                        let _ = tx.open_url(&url);
+                    } else {
+                        s.open_file(&id, &url);
+                    }
+                })
+                .build(k)
+                .key("lightbox-open"),
+        );
+    }
+    actions = actions.child(
+        Button::new("Fechar")
+            .variant(ButtonVariant::Ghost)
+            .on_press(|s: &mut State, _: &mut Tx| {
+                s.close_lightbox();
+            })
+            .build(k)
+            .key("lightbox-close"),
+    );
+
+    let stage_h = (cx.window_height() - 180.0).clamp(120.0, 420.0);
+    let stage = if let Some(img) = image {
+        el().w_full()
+            .h(stage_h)
+            .radius(k.radius.md)
+            .fill(k.c.bg_deep)
+            .pixels_fit(img.pixels(), SurfaceFit::Fit)
+    } else {
+        col().w_full().h(stage_h.min(320.0)).center().child(
+            text("Carregando imagem…")
+                .font(k.ty.ui)
+                .color(k.c.text_muted),
+        )
+    };
+
+    let body = col()
+        .w_full()
+        .padding(14.0)
+        .gap(12.0)
+        .child(stage)
+        .child(actions);
+
+    let dialog_w = (cx.window_width() - 48.0).clamp(320.0, 720.0);
+    Dialog::new("lightbox", meta)
+        .width(dialog_w)
+        .fit()
+        .open(true)
+        .close_button(false)
+        .on_close(|s: &mut State| {
+            s.close_lightbox();
+        })
+        .child(body)
+        .build(k, layer);
+}
+
+/// Opens the sample image inside the in-app lightbox for scenes and tests.
+pub fn sample_lightbox(s: &mut State) {
+    let message = sample(s);
+    let file = message.files[0].clone();
+    s.chat = Some(crate::app::sample_chat(vec![message]));
+    s.open_lightbox(Lightbox {
+        id: file.id,
+        name: file.name,
+        url: file.url,
+        width: file.width,
+        height: file.height,
+        size: file.size,
+        external: false,
+    });
 }
 
 /// The messages in these rows of the list, whose first row isn't a message.
@@ -265,10 +418,18 @@ fn picture(s: &State, file: &File, k: &Kit) -> El {
     let frame = frame(file, k);
     match s.pictures.all.get(&file.id) {
         Some(Picture::Ready(_, image)) => {
-            let (id, url) = (file.id.clone(), file.url.clone());
+            let item = Lightbox {
+                id: file.id.clone(),
+                name: file.name.clone(),
+                url: file.url.clone(),
+                width: file.width,
+                height: file.height,
+                size: file.size,
+                external: false,
+            };
             frame
                 .role("button")
-                .label(format!("Abrir a imagem {}", file.name))
+                .label(format!("Ampliar a imagem {}", file.name))
                 .focusable(true)
                 .focus_ring(2.0, 2.0, k.c.border_focus)
                 .child(
@@ -277,7 +438,7 @@ fn picture(s: &State, file: &File, k: &Kit) -> El {
                         .radius(k.radius.md)
                         .pixels_fit(image.pixels(), SurfaceFit::Fit),
                 )
-                .on_press(move |s: &mut State, _: &mut Tx| s.open_file(&id, &url))
+                .on_press(move |s: &mut State, _: &mut Tx| s.open_lightbox(item.clone()))
         }
         Some(Picture::Failed) => {
             // A small image has no room for words.

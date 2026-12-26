@@ -944,6 +944,22 @@ pub fn overlays(s: &State, k: &Kit, layer: &mut Vec<El>) {
                 move |s: &mut State| s.inspect_reactions(&inspected, first_emoji.clone()),
             ));
         }
+        if !message.source.is_empty() {
+            let source = message.source.clone();
+            menu = menu.item(MenuItem::new("Copiar texto").key("copy-text").on_select_tx(
+                move |s: &mut State, tx: &mut Tx| {
+                    tx.copy(source.clone());
+                    s.desk.menu = None;
+                },
+            ));
+        }
+        let copied_id = id();
+        menu = menu.item(MenuItem::new("Copiar ID").key("copy-id").on_select_tx(
+            move |s: &mut State, tx: &mut Tx| {
+                tx.copy(copied_id.clone());
+                s.desk.menu = None;
+            },
+        ));
         if s.is_mine(message) {
             let edited = id();
             menu = menu.item(

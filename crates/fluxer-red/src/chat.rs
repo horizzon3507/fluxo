@@ -85,6 +85,10 @@ pub struct Chat {
     pub covers: Option<String>,
     /// Messages with their spoilers open.
     pub revealed: Vec<String>,
+    /// Message briefly highlighted after jumping to it from a reply or pin.
+    pub highlighted: Option<(String, Option<f64>)>,
+    /// Target message ID waiting for older pages to load before jumping.
+    pub pending_jump: Option<String>,
 }
 
 pub enum Loaded {
@@ -127,6 +131,8 @@ impl Chat {
             fresh: false,
             covers: None,
             revealed: Vec::new(),
+            highlighted: None,
+            pending_jump: None,
         }
     }
 
@@ -144,6 +150,8 @@ impl Chat {
             fresh: false,
             covers: None,
             revealed: cached.revealed,
+            highlighted: None,
+            pending_jump: None,
         }
     }
 
@@ -199,7 +207,7 @@ impl Chat {
 }
 
 impl State {
-    fn ask_older(&mut self, again: bool) -> bool {
+    pub fn ask_older(&mut self, again: bool) -> bool {
         let Some(chat) = &mut self.chat else {
             return false;
         };
@@ -225,6 +233,48 @@ impl State {
         }
         self.ask(Ask::Refresh);
     }
+
+    /// Scrolls to `id` in the open channel and briefly highlights it.
+    pub fn jump_to_message(&mut self, id: &str, tx: &mut Tx) {
+        let Some(chat) = &mut self.chat else {
+            return;
+        };
+        let channel = chat.channel.clone();
+        let present = chat
+            .page()
+            .is_some_and(|page| page.messages.iter().any(|m| m.id == id));
+        if present {
+            let until = tx.clock() + 1.6;
+            chat.highlighted = Some((id.to_owned(), Some(until)));
+            chat.pending_jump = None;
+            tx.wake_at(until);
+            tx.scroll_center_in(format!("chat-{channel}"), id.to_owned());
+        } else if chat.page().is_some_and(|page| page.more) {
+            chat.pending_jump = Some(id.to_owned());
+            self.ask_older(false);
+        }
+    }
+
+    pub fn poll_highlight(&mut self, clock: f64) -> bool {
+        let Some(chat) = &mut self.chat else {
+            return false;
+        };
+        if let Some((_, Some(until))) = &chat.highlighted
+            && clock >= *until
+        {
+            chat.highlighted = None;
+            return true;
+        }
+        false
+    }
+}
+
+/// Whether `id` is currently highlighted from a jump.
+pub fn is_highlighted(s: &State, id: &str) -> bool {
+    s.chat
+        .as_ref()
+        .and_then(|chat| chat.highlighted.as_ref())
+        .is_some_and(|(target, _)| target == id)
 }
 
 fn trouble(error: &NetError) -> Trouble {
