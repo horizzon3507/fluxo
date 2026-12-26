@@ -324,6 +324,7 @@ impl State {
             .and_then(|directory| find_channel(directory, id));
         if let Some((community, _)) = found {
             let community = community.map(str::to_owned);
+            self.social.friends_open = false;
             self.home.open(community, id.to_owned());
             self.follow_home(tx);
         }
