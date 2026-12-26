@@ -118,6 +118,20 @@ fn a_message_that_failed_can_go_back_to_the_field() {
 }
 
 #[test]
+fn thread_reads_and_replies() {
+    let mut rt = start("chat-thread");
+    assert_eq!(rt.state.chat.as_ref().unwrap().channel, "106");
+    press(&mut rt, "more-3");
+    press(&mut rt, "answer");
+    rt.paste("Sim!");
+    key(&mut rt, Key::Enter, false);
+    let reply = &rt.state.desk.channels["106"].queue[0].draft;
+    assert_eq!(reply.text, "Sim!");
+    assert_eq!(reply.reply.as_deref(), Some("3"));
+    assert!(rt.state.desk.channels["102"].queue.is_empty());
+}
+
+#[test]
 fn an_answer_names_its_message() {
     let mut rt = start("chat");
     press(&mut rt, "more-3");

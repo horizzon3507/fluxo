@@ -31,6 +31,7 @@ pub struct Channel {
     /// Whether the account can delete other people's messages here. Only a directory from `arranged` has this.
     pub can_delete: bool
     pub can_pin: bool
+    pub locked: bool
 }
 
 @derive(std.Json)
@@ -45,6 +46,15 @@ priv struct WireUser {
     priv mfa_enabled: Option<bool>
 }
 
+@derive(std.Json, Copy)
+priv struct ThreadMetadata { priv locked: Option<bool> }
+
+@derive(std.Json)
+priv struct ThreadSync { priv guild_id: str, priv channel_ids: Option<Vec<str>>, priv threads: Vec<WireChannel> }
+
+@derive(std.Json)
+priv struct ThreadSyncFrame { priv d: ThreadSync }
+
 @derive(std.Json)
 priv struct WireChannel {
     priv id: str
@@ -57,6 +67,7 @@ priv struct WireChannel {
     priv url: Option<str>
     priv recipients: Option<Vec<WireUser>>
     priv permission_overwrites: Option<Vec<WireOverwrite>>
+    priv thread_metadata: Option<ThreadMetadata>
 }
 
 @derive(std.Json)
@@ -109,7 +120,10 @@ pub fn put_channel(mut list: Vec<Channel>, wire: WireChannel) {
     if at is Some(i) {
         if compare_ids(last, list[i].last) == .Less { last = list[i].last.clone() }
     }
+    let locked = false
+    if wire.thread_metadata is Some(metadata) { locked = metadata.locked ?? false }
     let channel = Channel {
+        locked: locked
         id: wire.id.clone()
         kind: wire.kind
         name: (wire.name ?? "").trim().clone()
@@ -131,14 +145,28 @@ pub fn put_channel(mut list: Vec<Channel>, wire: WireChannel) {
 
 /// Applies one event about a channel. Returns false for an event that changes nothing here.
 pub fn update_channels(mut directory: Directory, event: str, frame: str) -> bool fails { std.json.Bad } {
-    if event == "CHANNEL_DELETE" {
+    if event == "THREAD_LIST_SYNC" {
+        let sync = std.json.decode<ThreadSyncFrame>(frame)?
+        if find(directory.communities, sync.d.guild_id) is Some(at) {
+            if sync.d.channel_ids is Some(parents) {
+                directory.communities[at].channels.retain(|c: Channel| -> bool { !is_thread(c.kind) || !parents.contains(c.parent) })
+            } else {
+                directory.communities[at].channels.retain(|c: Channel| -> bool { !is_thread(c.kind) })
+            }
+            for i in 0..sync.d.threads.len() {
+                put_channel(mut directory.communities[at].channels, sync.d.threads[i])
+            }
+            return true
+        }
+        false
+    } else if event == "CHANNEL_DELETE" || event == "THREAD_DELETE" {
         let gone = std.json.decode<GoneFrame>(frame)?
         for community in mut directory.communities {
-            community.channels.retain(|c: Channel| -> bool { c.id != gone.d.id })
+            community.channels.retain(|c: Channel| -> bool { c.id != gone.d.id && !(is_thread(c.kind) && c.parent == gone.d.id) })
         }
         directory.direct.retain(|c: Channel| -> bool { c.id != gone.d.id })
         true
-    } else if event == "CHANNEL_CREATE" || event == "CHANNEL_UPDATE" {
+    } else if event == "CHANNEL_CREATE" || event == "CHANNEL_UPDATE" || event == "THREAD_CREATE" || event == "THREAD_UPDATE" {
         let changed = std.json.decode<ChannelFrame>(frame)?
         if changed.d.guild_id is Some(guild) {
             if find(directory.communities, guild) is Some(at) {
@@ -147,6 +175,7 @@ pub fn update_channels(mut directory: Directory, event: str, frame: str) -> bool
             }
             return false
         }
+        if is_thread(changed.d.kind) { return false }
         put_channel(mut directory.direct, changed.d)
         true
     } else if event == "CHANNEL_UPDATE_BULK" {
@@ -199,7 +228,7 @@ pub fn arrange(list: Vec<Channel>) -> Vec<Channel> {
     let out: Vec<Channel> = Vec.new()
     // A channel in a category that isn't in the list goes with the ones outside.
     for i in 0..sorted.len() {
-        if sorted[i].parent != "" && !has_category(sorted, sorted[i].parent) { sorted[i].parent = "" }
+        if !is_thread(sorted[i].kind) && sorted[i].parent != "" && !has_category(sorted, sorted[i].parent) { sorted[i].parent = "" }
     }
     add_group(sorted, "", mut out)
     for i in 0..sorted.len() {
@@ -224,7 +253,14 @@ priv fn newest(channel: Channel) -> str {
 
 priv fn add_group(sorted: Vec<Channel>, parent: str, mut out: Vec<Channel>) {
     for i in 0..sorted.len() {
-        if sorted[i].parent == parent && is_text(sorted[i].kind) { out.push(sorted[i].clone()) }
+        if sorted[i].parent == parent && (is_text(sorted[i].kind) || sorted[i].kind == 15) {
+            if is_text(sorted[i].kind) { out.push(sorted[i].clone()) }
+            for j in 0..sorted.len() {
+                if is_thread(sorted[j].kind) && sorted[j].parent == sorted[i].id {
+                    out.push(sorted[j].clone())
+                }
+            }
+        }
     }
     for i in 0..sorted.len() {
         if sorted[i].parent == parent && sorted[i].kind == 2 { out.push(sorted[i].clone()) }
@@ -233,6 +269,8 @@ priv fn add_group(sorted: Vec<Channel>, parent: str, mut out: Vec<Channel>) {
 
 /// Text, announcement and link channels.
 priv fn is_text(kind: u64) -> bool { kind == 0 || kind == 5 || kind == 998 }
+
+pub fn is_thread(kind: u64) -> bool { kind == 10 || kind == 11 || kind == 12 }
 
 priv fn has_category(list: Vec<Channel>, id: str) -> bool {
     if find_channel(list, id) is Some(at) { list[at].kind == CATEGORY } else { false }

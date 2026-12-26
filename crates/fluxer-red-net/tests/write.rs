@@ -219,6 +219,23 @@ fn writing_is_told_to_the_channel() {
 }
 
 #[test]
+fn favorites_list_messages_across_channels_and_remove_them() {
+    let (mock, instance, token) = open();
+    let a = mock.say("102", "Primeira");
+    let b = mock.say("106", "Resposta no tópico");
+    instance.set_saved(&token, "102", &a, true).unwrap();
+    instance.set_saved(&token, "106", &b, true).unwrap();
+    let page = instance.saved_messages(&token, "1", None).unwrap();
+    assert_eq!(page.hits.len(), 2);
+    assert_eq!(page.hits[0].channel_id, "106");
+    assert_eq!(page.hits[0].message.source, "Resposta no tópico");
+    instance.set_saved(&token, "106", &b, false).unwrap();
+    let page = instance.saved_messages(&token, "1", None).unwrap();
+    assert_eq!(page.hits.len(), 1);
+    assert_eq!(page.hits[0].message.id, a);
+}
+
+#[test]
 fn search_pages_stay_in_channel_and_keep_newest_first() {
     use fluxer_red_net::{SearchOutcome, SearchQuery, SearchScope};
     let (mock, instance, token) = open();

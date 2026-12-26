@@ -72,6 +72,19 @@ test "channels come in the order the app shows them" {
     assert receive(mut g, b"{\"op\":0,\"s\":4,\"t\":\"CHANNEL_CREATE\",\"d\":{\"id\":\"30\",\"type\":0,\"guild_id\":\"7\"}}", 0)? == .Event
 }
 
+test "threads follow their parent and inherit its send in threads permission" {
+    let g = new_gateway()
+    assert hail(g, "t", "Linux").contains("\"flags\":4")
+    assert receive(mut g, b"{\"op\":0,\"s\":1,\"t\":\"READY\",\"d\":{\"session_id\":\"abc\",\"guilds\":[{\"id\":\"1\",\"roles\":[{\"id\":\"1\",\"name\":\"everyone\",\"permissions\":\"274877907968\"}],\"channels\":[{\"id\":\"20\",\"type\":0},{\"id\":\"21\",\"type\":0}],\"threads\":[{\"id\":\"30\",\"type\":11,\"parent_id\":\"20\"}]}]}}", 0)? == .Ready
+    let channels = arranged(g.directory, g.reads).communities[0].channels
+    assert ids(channels) == "20 30 21 "
+    assert !channels[0].can_write && channels[1].can_write
+    assert receive(mut g, b"{\"op\":0,\"s\":2,\"t\":\"THREAD_UPDATE\",\"d\":{\"id\":\"30\",\"type\":11,\"guild_id\":\"1\",\"parent_id\":\"20\",\"thread_metadata\":{\"locked\":true}}}", 0)? == .Directory
+    assert !arranged(g.directory, g.reads).communities[0].channels[1].can_write
+    assert receive(mut g, b"{\"op\":0,\"s\":3,\"t\":\"THREAD_LIST_SYNC\",\"d\":{\"guild_id\":\"1\",\"channel_ids\":[\"20\"],\"threads\":[]}}", 0)? == .Directory
+    assert ids(arranged(g.directory, g.reads).communities[0].channels) == "20 21 "
+}
+
 test "a message moves its conversation to the top" {
     let g = new_gateway()
     assert receive(mut g, b"{\"op\":0,\"s\":1,\"t\":\"READY\",\"d\":{\"session_id\":\"abc\",\"guilds\":[],\"private_channels\":[{\"id\":\"5\",\"type\":1,\"last_message_id\":\"90\",\"recipients\":[{\"id\":\"2\",\"username\":\"bia\",\"global_name\":\"Bia\"}]},{\"id\":\"6\",\"type\":3,\"last_message_id\":\"100\",\"recipients\":[{\"id\":\"3\",\"username\":\"caio\",\"global_name\":null}]}]}}", 0)? == .Ready

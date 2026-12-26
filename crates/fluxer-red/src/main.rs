@@ -7,6 +7,7 @@ mod avatars;
 mod chat;
 mod compose;
 mod embeds;
+mod favorites;
 mod home;
 mod login;
 mod message;

@@ -128,6 +128,7 @@ priv struct Guild {
     priv mfa_level: Option<u64>
     priv properties: Option<GuildName>
     priv channels: Option<Vec<WireChannel>>
+    priv threads: Option<Vec<WireChannel>>
     priv members: Option<Vec<Member>>
     priv roles: Option<Vec<WireRole>>
     priv emojis: Option<Vec<WireGuildEmoji>>
@@ -355,6 +356,10 @@ priv fn put(mut list: Vec<Community>, guild: Guild, me: str) {
         for i in 0..sent.len() { put_channel(mut channels, sent[i]) }
     } else if at is Some(i) {
         channels = list[i].channels.clone()
+    }
+    if guild.threads is Some(threads) {
+        channels.retain(|c: Channel| -> bool { !is_thread(c.kind) })
+        for i in 0..threads.len() { put_channel(mut channels, threads[i]) }
     }
     let roles: Vec<str> = Vec.new()
     let joined = ""

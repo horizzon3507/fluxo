@@ -84,8 +84,9 @@ pub enum FileNews {
         after: Option<String>,
         people: Result<Vec<Person>, NetError>,
     },
-    /// Pinned messages of a channel, or `None` if loading failed.
+    Favorites(u64, Option<fluxer_red_net::SavedPage>),
     Search(u64, Option<fluxer_red_net::SearchOutcome>),
+    /// Pinned messages of a channel, or `None` if loading failed.
     Pins {
         channel: String,
         messages: Option<Vec<Message>>,
@@ -522,6 +523,26 @@ impl Service {
             if let Err(error) = told {
                 eprintln!("fluxer-red: can't say that the account is writing: {error}");
             }
+        });
+    }
+
+    pub fn favorites(
+        &self,
+        request: u64,
+        token: Secret,
+        me: String,
+        before: Option<String>,
+        change: Option<(String, String, bool)>,
+    ) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("favorites", move || {
+            let result = work.file(|instance| {
+                if let Some((channel, id, save)) = change {
+                    instance.set_saved(&token, &channel, &id, save)?;
+                }
+                instance.saved_messages(&token, &me, before.as_deref())
+            });
+            files(FileNews::Favorites(request, result));
         });
     }
 
