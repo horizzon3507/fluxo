@@ -147,6 +147,9 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
                 let id = hit.message.id.clone();
                 body = body.child(result_row(k, hit, move |s, tx| {
                     s.search.close();
+                    if s.people_cover() {
+                        s.toggle_people(true, tx);
+                    }
                     s.jump_to_message(&id, tx)
                 }));
             }

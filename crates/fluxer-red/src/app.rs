@@ -1128,6 +1128,9 @@ mod tests {
     #[test]
     fn search_result_jumps_to_older_page() {
         let mut rt = reading(30);
+        rt.update(|s, tx| s.toggle_people(true, tx));
+        settle(&mut rt);
+        assert!(rt.state.people_cover());
         press(&mut rt, "search-button");
         assert!(rt.state.search.open);
         rt.update(|s, _| {
@@ -1137,6 +1140,7 @@ mod tests {
         settle(&mut rt);
         press(&mut rt, "search-jump-12");
         assert!(!rt.state.search.open);
+        assert!(!rt.state.people_cover());
         assert_eq!(
             rt.state.chat.as_ref().unwrap().pending_jump.as_deref(),
             Some("12")
