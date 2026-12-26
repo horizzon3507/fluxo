@@ -252,7 +252,7 @@ impl State {
 }
 
 /// Full-window in-app image viewer overlay.
-pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
+pub fn overlay(s: &State, k: &Kit, cx: &rune::Cx, layer: &mut Vec<El>) {
     let Some(item) = &s.pictures.lightbox else {
         return;
     };
@@ -307,14 +307,15 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
             .key("lightbox-close"),
     );
 
+    let stage_h = (cx.window_height() - 180.0).clamp(120.0, 420.0);
     let stage = if let Some(img) = image {
         el().w_full()
-            .h(420.0)
+            .h(stage_h)
             .radius(k.radius.md)
             .fill(k.c.bg_deep)
             .pixels_fit(img.pixels(), SurfaceFit::Fit)
     } else {
-        col().w_full().h(320.0).center().child(
+        col().w_full().h(stage_h.min(320.0)).center().child(
             text("Carregando imagem…")
                 .font(k.ty.ui)
                 .color(k.c.text_muted),
@@ -328,8 +329,9 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
         .child(stage)
         .child(actions);
 
+    let dialog_w = (cx.window_width() - 48.0).clamp(320.0, 720.0);
     Dialog::new("lightbox", meta)
-        .width(720.0)
+        .width(dialog_w)
         .fit()
         .open(true)
         .close_button(false)

@@ -325,7 +325,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         let mut layer = Vec::new();
         compose::overlays(s, &k, &mut layer);
         settings::overlay(s, &k, &mut layer);
-        pictures::overlay(s, &k, &mut layer);
+        pictures::overlay(s, &k, cx, &mut layer);
         return rune_kit::root(page, layer);
     }
     login::view(s, &k)
