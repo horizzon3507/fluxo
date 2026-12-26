@@ -352,8 +352,13 @@ fn icons_avatars_and_role_colors_arrive_and_assets_download() {
         user: "2".into(),
         hash: "ava-bia".into(),
     };
+    let emoji = fluxer_red_net::Asset::Emoji {
+        id: "9".into(),
+        animated: false,
+    };
     assert!(instance.asset(&icon).unwrap().starts_with(b"\x89PNG"));
     assert!(instance.asset(&avatar).unwrap().starts_with(b"\x89PNG"));
+    assert!(instance.asset(&emoji).unwrap().starts_with(b"\x89PNG"));
 
     let bench = Bench::new(mock, token);
     let list = match bench.next() {
@@ -364,6 +369,9 @@ fn icons_avatars_and_role_colors_arrive_and_assets_download() {
     assert_eq!(list.communities[1].icon, "");
     assert_eq!(list.communities[0].colors.get("1"), Some(&0xE06C75));
     assert_eq!(list.communities[0].colors.get("2"), Some(&0x61AFEF));
+    assert_eq!(list.communities[0].emojis.len(), 2);
+    assert_eq!(list.communities[0].emojis[0].id, "9");
+    assert_eq!(list.communities[0].emojis[0].name, "fluxer");
     let bia_dm = list.direct.iter().find(|c| c.id == "200").unwrap();
     assert_eq!(bia_dm.people[0].avatar, "ava-bia");
 

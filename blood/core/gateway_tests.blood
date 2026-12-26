@@ -115,3 +115,17 @@ test "a community that comes whole again is not just a change" {
     assert receive(mut g, b"{\"op\":0,\"s\":1,\"t\":\"GUILD_SYNC\",\"d\":{\"id\":\"1\",\"properties\":{\"name\":\"Um\"}}}", 0)? == .Synced
     assert g.directory.communities[0].name == "Um"
 }
+
+test "server emojis arrive on ready and update via guild emojis update" {
+    let g = new_gateway()
+    assert receive(mut g, b"{\"op\":0,\"s\":1,\"t\":\"READY\",\"d\":{\"session_id\":\"abc\",\"guilds\":[{\"id\":\"1\",\"properties\":{\"name\":\"Um\"},\"emojis\":[{\"id\":\"9\",\"name\":\"fluxer\",\"animated\":false},{\"id\":\"10\",\"name\":\"off\",\"available\":false}]}]}}", 0)? == .Ready
+    assert g.directory.communities[0].emojis.len() == 1
+    assert g.directory.communities[0].emojis[0].id == "9"
+    assert g.directory.communities[0].emojis[0].name == "fluxer"
+    assert !g.directory.communities[0].emojis[0].animated
+    assert receive(mut g, b"{\"op\":0,\"s\":2,\"t\":\"GUILD_EMOJIS_UPDATE\",\"d\":{\"guild_id\":\"1\",\"emojis\":[{\"id\":\"11\",\"name\":\"festa\",\"animated\":true}]}}", 0)? == .Directory
+    assert g.directory.communities[0].emojis.len() == 1
+    assert g.directory.communities[0].emojis[0].id == "11"
+    assert g.directory.communities[0].emojis[0].name == "festa"
+    assert g.directory.communities[0].emojis[0].animated
+}

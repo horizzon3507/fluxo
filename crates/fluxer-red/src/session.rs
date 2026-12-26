@@ -280,6 +280,7 @@ mod tests {
                 available: true,
                 channels: vec![],
                 colors: Default::default(),
+                emojis: vec![],
             }],
             direct: vec![],
         };

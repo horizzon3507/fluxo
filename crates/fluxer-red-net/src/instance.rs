@@ -33,6 +33,10 @@ pub enum Asset {
         user: String,
         hash: String,
     },
+    Emoji {
+        id: String,
+        animated: bool,
+    },
 }
 
 const MAX_ASSET: u64 = 2 * 1024 * 1024;
@@ -123,6 +127,10 @@ impl Instance {
                 Some(format!(
                     "{base}/guilds/{community}/users/{user}/avatars/{hash}.{ext}?size={ASSET_SIZE}"
                 ))
+            }
+            Asset::Emoji { id, animated } if !id.is_empty() => {
+                let ext = if *animated { "gif" } else { "png" };
+                Some(format!("{base}/emojis/{id}.{ext}?size={ASSET_SIZE}"))
             }
             _ => None,
         }
@@ -216,6 +224,27 @@ mod tests {
             instance.asset_url(&Asset::Avatar {
                 user: "2".into(),
                 hash: String::new(),
+            }),
+            None
+        );
+        assert_eq!(
+            instance.asset_url(&Asset::Emoji {
+                id: "9".into(),
+                animated: false,
+            }),
+            Some("https://fluxerusercontent.com/emojis/9.png?size=128".into())
+        );
+        assert_eq!(
+            instance.asset_url(&Asset::Emoji {
+                id: "9".into(),
+                animated: true,
+            }),
+            Some("https://fluxerusercontent.com/emojis/9.gif?size=128".into())
+        );
+        assert_eq!(
+            instance.asset_url(&Asset::Emoji {
+                id: String::new(),
+                animated: false,
             }),
             None
         );

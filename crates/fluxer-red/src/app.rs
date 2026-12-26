@@ -580,6 +580,20 @@ fn signed_in(s: &mut State, name: &str, saved: bool, link: Link) {
         },
         avatars::sample_image([0x61, 0xAF, 0xEF], [0x3B, 0x6F, 0xC4]),
     );
+    s.avatars.put(
+        Asset::Emoji {
+            id: "9".into(),
+            animated: false,
+        },
+        avatars::sample_image([0xE5, 0xC0, 0x7B], [0xD1, 0x9A, 0x66]),
+    );
+    s.avatars.put(
+        Asset::Emoji {
+            id: "10".into(),
+            animated: false,
+        },
+        avatars::sample_image([0x98, 0xC3, 0x79], [0x56, 0xB6, 0xC2]),
+    );
 }
 
 fn directory() -> Directory {
@@ -608,14 +622,16 @@ fn directory() -> Directory {
             .collect(),
         ..channel(id, kind, "", "")
     };
-    let community = |id: &str, name: &str, icon: &str, available, channels, colors| Community {
-        id: id.into(),
-        name: name.into(),
-        icon: icon.into(),
-        available,
-        channels,
-        colors,
-    };
+    let community =
+        |id: &str, name: &str, icon: &str, available, channels, colors, emojis| Community {
+            id: id.into(),
+            name: name.into(),
+            icon: icon.into(),
+            available,
+            channels,
+            colors,
+            emojis,
+        };
     Directory {
         communities: vec![
             community(
@@ -644,6 +660,18 @@ fn directory() -> Directory {
                 ]
                 .into_iter()
                 .collect(),
+                vec![
+                    fluxer_red_net::ServerEmoji {
+                        id: "9".into(),
+                        name: "fluxer".into(),
+                        animated: false,
+                    },
+                    fluxer_red_net::ServerEmoji {
+                        id: "10".into(),
+                        name: "bolo".into(),
+                        animated: false,
+                    },
+                ],
             ),
             community(
                 "11",
@@ -652,8 +680,17 @@ fn directory() -> Directory {
                 false,
                 vec![],
                 Default::default(),
+                vec![],
             ),
-            community("12", "Rust Brasil", "", true, vec![], Default::default()),
+            community(
+                "12",
+                "Rust Brasil",
+                "",
+                true,
+                vec![],
+                Default::default(),
+                vec![],
+            ),
         ],
         direct: vec![
             direct("201", 3, &[("3", "caio", ""), ("4", "Davi", "")]),

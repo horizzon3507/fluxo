@@ -206,6 +206,28 @@ impl State {
                 if let Some(asset) = person_asset(&message.author) {
                     push(asset);
                 }
+                for reaction in &message.reactions {
+                    if let Some(asset) = emoji_asset_for(self, &reaction.id) {
+                        push(asset);
+                    }
+                }
+                for block in &message.blocks {
+                    for run in &block.runs {
+                        if run.kind == fluxer_red_net::RunKind::Emoji
+                            && let Some(asset) = emoji_asset_for(self, &run.target)
+                        {
+                            push(asset);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(community) = open_community {
+            for emoji in &community.emojis {
+                push(Asset::Emoji {
+                    id: emoji.id.clone(),
+                    animated: emoji.animated,
+                });
             }
         }
         if let Some(directory) = self.directory() {
@@ -303,6 +325,35 @@ pub fn face(s: &State, asset: Option<Asset>, name: &str, size: f32, k: &Kit) -> 
         .border(1.0, k.c.border_base)
         .a11y_hidden()
         .child(text(letters).font(font).color(k.c.text_base))
+}
+
+pub fn emoji_asset_for(s: &State, id: &str) -> Option<Asset> {
+    if id.is_empty() {
+        return None;
+    }
+    let animated = s.directory().is_some_and(|dir| {
+        dir.communities
+            .iter()
+            .flat_map(|c| c.emojis.iter())
+            .any(|e| e.id == id && e.animated)
+    });
+    Some(Asset::Emoji {
+        id: id.to_owned(),
+        animated,
+    })
+}
+
+/// Renders a custom server emoji image if cached, or `None` while loading.
+pub fn emoji(s: &State, id: &str, size: f32) -> Option<El> {
+    let asset = emoji_asset_for(s, id)?;
+    let image = s.avatars.get(&asset)?;
+    Some(
+        el().w(size)
+            .h(size)
+            .shrink_by(0.0)
+            .pixels_fit(image.pixels(), SurfaceFit::Fit)
+            .a11y_hidden(),
+    )
 }
 
 /// Renders a community icon image if cached, or `None` so the rail tile falls back to initials.
@@ -438,6 +489,7 @@ mod tests {
                 available: true,
                 channels: vec![],
                 colors: Default::default(),
+                emojis: vec![],
             })
             .collect();
         s.session = Session::SignedIn {
@@ -475,6 +527,7 @@ mod tests {
             colors: [("1".into(), 0xE06C75), ("2".into(), 0x61AFEF)]
                 .into_iter()
                 .collect(),
+            emojis: vec![],
         };
         let mut new = old.clone();
         new.colors.remove("2");
@@ -521,6 +574,7 @@ mod tests {
                     available: true,
                     channels: vec![],
                     colors: Default::default(),
+                    emojis: vec![],
                 }],
                 direct: vec![],
             }),
@@ -578,6 +632,7 @@ mod tests {
                         available: true,
                         channels: vec![],
                         colors: Default::default(),
+                        emojis: vec![],
                     },
                     Community {
                         id: "20".into(),
@@ -586,6 +641,7 @@ mod tests {
                         available: true,
                         channels: vec![],
                         colors: Default::default(),
+                        emojis: vec![],
                     },
                 ],
                 direct: vec![fluxer_red_net::Channel {

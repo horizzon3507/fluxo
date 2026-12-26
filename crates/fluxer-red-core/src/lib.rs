@@ -8,7 +8,7 @@ use std::fmt;
 
 pub use gateway::{
     Channel, Close, Community, CustomStatus, Directory, Focus, Gateway, MemberRow, Members, Notice,
-    Own, Person, Rules, Step, Volume,
+    Own, Person, Rules, ServerEmoji, Step, Volume,
 };
 pub use room::{Block, BlockKind, File, Message, Page, Reaction, Reply, Room, Run, RunKind};
 

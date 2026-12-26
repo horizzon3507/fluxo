@@ -53,6 +53,18 @@ pub struct Community {
     /// Each known member's display role color (`0xRRGGBB`), by user ID.
     #[serde(default)]
     pub colors: BTreeMap<String, u64>,
+    /// Custom emojis belonging to this community.
+    #[serde(default)]
+    pub emojis: Vec<ServerEmoji>,
+}
+
+/// A custom emoji belonging to a community.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+pub struct ServerEmoji {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub animated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]

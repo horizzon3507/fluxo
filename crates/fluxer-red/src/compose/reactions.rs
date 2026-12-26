@@ -5,7 +5,7 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::{Kit, Popover};
 
 use super::{Refusal, menu_key, problem, refusal, why};
-use crate::{app::State, chat::Loaded, service::Write};
+use crate::{app::State, avatars, chat::Loaded, service::Write};
 
 /// The emoji to choose from, with the name a screen reader says.
 const CHOICES: [(&str, &str); 40] = [
@@ -214,7 +214,7 @@ fn choice_key(i: usize) -> String {
 pub fn view(s: &State, message: &Message, k: &Kit) -> Vec<El> {
     let mut out = vec![];
     if !message.reactions.is_empty() {
-        let chips = message.reactions.iter().map(|r| chip(message, r, k));
+        let chips = message.reactions.iter().map(|r| chip(s, message, r, k));
         out.push(
             row()
                 .key("reactions")
@@ -235,7 +235,7 @@ pub fn view(s: &State, message: &Message, k: &Kit) -> Vec<El> {
     out
 }
 
-fn chip(message: &Message, reaction: &Reaction, k: &Kit) -> El {
+fn chip(s: &State, message: &Message, reaction: &Reaction, k: &Kit) -> El {
     let (name, count) = match reaction.id.as_str() {
         "" => (reaction.name.clone(), reaction.count),
         _ => (format!(":{}:", reaction.name), reaction.count),
@@ -257,7 +257,10 @@ fn chip(message: &Message, reaction: &Reaction, k: &Kit) -> El {
     } else {
         (k.c.surface_base, k.c.border_muted, k.c.text_muted)
     };
-    row()
+    let custom = (!reaction.id.is_empty())
+        .then(|| avatars::emoji(s, &reaction.id, 16.0))
+        .flatten();
+    let mut chip = row()
         .key(key)
         .role("button")
         .label(label)
@@ -267,18 +270,30 @@ fn chip(message: &Message, reaction: &Reaction, k: &Kit) -> El {
         .h(24.0)
         .max_w(200.0)
         .px(8.0)
+        .gap(4.0)
         .items_center()
         .radius(12.0)
         .fill(fill)
         .hover_fill(k.c.surface_hover)
-        .border(1.0, border)
-        .child(
+        .border(1.0, border);
+    if let Some(image) = custom {
+        chip = chip
+            .child(image.key(format!("reaction-emoji-{}-{}", message.id, reaction.id)))
+            .child(
+                text(count.to_string())
+                    .font(k.ty.small)
+                    .color(color)
+                    .truncate(),
+            );
+    } else {
+        chip = chip.child(
             text(format!("{name} {count}"))
                 .font(k.ty.small)
                 .color(color)
                 .truncate(),
-        )
-        .on_press(move |s: &mut State, _: &mut Tx| s.react(&id, emoji.clone()))
+        );
+    }
+    chip.on_press(move |s: &mut State, _: &mut Tx| s.react(&id, emoji.clone()))
 }
 
 pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
