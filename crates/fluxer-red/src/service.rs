@@ -97,6 +97,7 @@ pub enum FileNews {
     },
     /// A person's profile loaded from the server.
     Profile {
+        requester: String,
         user: String,
         community: Option<String>,
         result: Box<Result<Profile, NetError>>,
@@ -290,11 +291,18 @@ impl Service {
     }
 
     /// Fetches a person's profile, optionally in the context of one community.
-    pub fn profile(&self, token: Secret, user: String, community: Option<String>) {
+    pub fn profile(
+        &self,
+        requester: String,
+        token: Secret,
+        user: String,
+        community: Option<String>,
+    ) {
         let (work, files) = (self.work.clone(), self.files.clone());
         spawn("profile", move || {
             let result = work.call(|server| server.profile(&token, &user, community.as_deref()));
             files(FileNews::Profile {
+                requester,
                 user,
                 community,
                 result: Box::new(result),

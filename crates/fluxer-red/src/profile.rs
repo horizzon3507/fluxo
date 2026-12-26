@@ -72,7 +72,12 @@ impl State {
         });
         self.show_avatars();
         if let (Some(service), Session::SignedIn { account, .. }) = (&self.service, &self.session) {
-            service.profile(account.token.clone(), user_id, community);
+            service.profile(
+                account.user.id.clone(),
+                account.token.clone(),
+                user_id,
+                community,
+            );
         }
     }
 
@@ -82,10 +87,17 @@ impl State {
 
     pub fn on_profile(
         &mut self,
+        requester: &str,
         user: &str,
         community: Option<&str>,
         result: Result<Profile, NetError>,
     ) {
+        let Session::SignedIn { account, .. } = &self.session else {
+            return;
+        };
+        if account.user.id != requester {
+            return;
+        }
         let Some(card) = &mut self.profile else {
             return;
         };
@@ -441,6 +453,7 @@ mod tests {
         // Response for a different user is ignored.
         rt.update(|s, _| {
             s.on_profile(
+                "1",
                 "3",
                 Some("10"),
                 Ok(Profile {
@@ -456,9 +469,29 @@ mod tests {
         rt.frame(1.0 / 60.0);
         assert!(rt.find("profile-loading").is_some());
 
+        // Response from a previous signed-in account is ignored.
+        rt.update(|s, _| {
+            s.on_profile(
+                "999",
+                "2",
+                Some("10"),
+                Ok(Profile {
+                    user: ProfileUser {
+                        id: "2".into(),
+                        username: "bia".into(),
+                        ..ProfileUser::default()
+                    },
+                    ..Profile::default()
+                }),
+            );
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.find("profile-loading").is_some());
+
         // Matching response populates bio and metadata.
         rt.update(|s, _| {
             s.on_profile(
+                "1",
                 "2",
                 Some("10"),
                 Ok(Profile {
@@ -497,7 +530,7 @@ mod tests {
         let mut rt = scene("chat-people");
         press(&mut rt, "person-2");
         rt.update(|s, _| {
-            s.on_profile("2", Some("10"), Err(NetError::Unreachable(String::new())));
+            s.on_profile("1", "2", Some("10"), Err(NetError::Unreachable(String::new())));
         });
         rt.frame(1.0 / 60.0);
         assert!(rt.find("profile-failed").is_some());
