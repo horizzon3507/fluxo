@@ -178,6 +178,15 @@ impl State {
         self.mark_read();
     }
 
+    /// A jump replaces the saved scroll position. Let the new viewport mark what is read.
+    pub fn reveal_chat_for_jump(&mut self, tx: &mut Tx) {
+        if self.people_cover() {
+            self.people.set(Mode::Closed);
+            self.people.place = None;
+            self.follow_home(tx);
+        }
+    }
+
     /// The list is in the place of the messages.
     pub fn people_cover(&self) -> bool {
         let shown = || {

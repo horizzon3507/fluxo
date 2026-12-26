@@ -219,6 +219,26 @@ fn writing_is_told_to_the_channel() {
 }
 
 #[test]
+fn search_pages_stay_in_channel_and_keep_newest_first() {
+    use fluxer_red_net::{SearchOutcome, SearchQuery, SearchScope};
+    let (mock, instance, token) = open();
+    let old = mock.say("102", "Revisar projeto");
+    let new = mock.say("102", "Projeto pronto");
+    mock.say("200", "projeto privado");
+    let mut query = SearchQuery::new("projeto", SearchScope::Channel("102".into()));
+    query.hits_per_page = 1;
+    for (page, id) in [(1, new), (2, old)] {
+        query.page = page;
+        let SearchOutcome::Ready(result) = instance.search_messages(&token, "1", &query).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(result.total, 2);
+        assert_eq!(result.hits[0].message.id, id);
+    }
+}
+
+#[test]
 fn pins_can_be_listed_added_and_removed() {
     let (mock, instance, token) = open();
     let initial = instance.pins(&token, "102").unwrap();

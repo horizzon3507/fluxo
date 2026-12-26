@@ -157,6 +157,9 @@ pub fn view(
     if channel.is_some() && !friends_open {
         trailing.push(crate::pins::button(s, k));
     }
+    if s.chat.is_some() && !friends_open {
+        trailing.push(crate::search::button(k));
+    }
     if let Some(channel) = channel.filter(|_| s.own.is_some() && !friends_open) {
         let place = community.map_or("", |c| &c.id);
         trailing.push(loudness::button(place, channel, k));
