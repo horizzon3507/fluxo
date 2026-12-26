@@ -197,3 +197,30 @@ fn do_not_disturb_holds_notices() {
     });
     assert!(rt.state.notice_words(&notice).is_some());
 }
+
+#[test]
+fn a_saved_name_takes_in_what_comes_next() {
+    let mut rt = scene("settings-profile", (1080.0, 720.0));
+    press(&mut rt, "display-name");
+    rt.key(KeyEvent::from(Key::End));
+    write(&mut rt, " S. ");
+    settle(&mut rt);
+    let sent = save(&mut rt);
+    assert!(matches!(&sent[..], [Change::Profile { name, .. }] if name == "Marina S."));
+    answer(&mut rt, &sent[0], Ok(()));
+    for name in ["Marina S.", "Nina"] {
+        rt.update(|s, _| {
+            s.on_own(Own {
+                name: name.into(),
+                ..profile::sample()
+            });
+        });
+        settle(&mut rt);
+    }
+    press(&mut rt, "pronouns");
+    rt.key(KeyEvent::from(Key::End));
+    write(&mut rt, "/elas");
+    settle(&mut rt);
+    let sent = save(&mut rt);
+    assert!(matches!(&sent[..], [Change::Profile { name, .. }] if name == "Nina"));
+}

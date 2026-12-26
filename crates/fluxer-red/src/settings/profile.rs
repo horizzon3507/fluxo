@@ -29,7 +29,8 @@ struct Draft {
 impl Draft {
     /// Takes in what the server has now, unless the person was writing something else.
     fn sync(&mut self, now: &str) {
-        if self.edit.text == self.saved {
+        let settled = now != self.saved && (!self.changed() || self.words() == now);
+        if self.edit.text == self.saved || settled {
             self.edit = TextEdit::new(now);
         }
         self.saved = now.to_owned();
