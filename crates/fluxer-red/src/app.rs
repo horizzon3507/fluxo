@@ -324,8 +324,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         let page = home::view(s, account, directory, online, &k, cx);
         let mut layer = Vec::new();
         compose::overlays(s, &k, &mut layer);
-        settings::overlay(s, &k, &mut layer);
         pictures::overlay(s, &k, cx, &mut layer);
+        settings::overlay(s, &k, &mut layer);
         return rune_kit::root(page, layer);
     }
     login::view(s, &k)
@@ -333,6 +333,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 fn on_key(s: &mut State, key: &KeyEvent, _: &mut Tx) -> bool {
     if settings::is_shortcut(key) && s.directory().is_some() {
+        s.close_lightbox();
         s.open_settings();
         return true;
     }
