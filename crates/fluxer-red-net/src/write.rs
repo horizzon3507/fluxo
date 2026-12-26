@@ -191,11 +191,23 @@ impl Instance {
 
     /// Reads the pinned messages of a channel, newest first.
     pub fn pins(&self, token: &Secret, channel: &str) -> Result<Vec<crate::Message>, NetError> {
-        let url = self.url(&format!("/channels/{channel}/pins"));
+        let url = self.url(&format!("/channels/{channel}/messages/pins"));
         let raw = self.http.text(Method::GET, &url, Some(token))?;
+        let body: serde_json::Value =
+            serde_json::from_str(&raw).map_err(|error| NetError::BadAnswer(error.to_string()))?;
+        let items = body
+            .get("items")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| NetError::BadAnswer("missing items array in pins response".into()))?;
+        let raw_messages: Vec<&serde_json::Value> = items
+            .iter()
+            .filter_map(|item| item.get("message"))
+            .collect();
+        let array_json = serde_json::to_string(&raw_messages)
+            .map_err(|error| NetError::BadAnswer(error.to_string()))?;
         let mut room = fluxer_red_core::Room::new(channel, "")
             .map_err(|error| NetError::BadAnswer(error.to_string()))?;
-        room.put_newest(&raw, 100)
+        room.put_newest(&array_json, 100)
             .map_err(|error| NetError::BadAnswer(error.to_string()))?;
         let mut messages = room
             .read()

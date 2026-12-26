@@ -350,6 +350,9 @@ fn api(
                     state.gateway.dispatch("TYPING_START", &typing);
                     (204, Value::Null)
                 }
+                (Method::Get, ["channels", channel, "messages", "pins"]) => {
+                    messages::pins_api(method, channel, &[], state)
+                }
                 (_, ["channels", channel, "pins", rest @ ..]) => {
                     messages::pins_api(method, channel, rest, state)
                 }

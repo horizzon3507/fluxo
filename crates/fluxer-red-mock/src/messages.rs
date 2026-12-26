@@ -520,12 +520,19 @@ pub(crate) fn pins_api(
                 .cloned()
                 .unwrap_or_default();
             let list = state.messages.channels.get(channel);
-            let pinned: Vec<Value> = ids
+            let items: Vec<Value> = ids
                 .iter()
                 .filter_map(|id| list.and_then(|msgs| msgs.iter().find(|m| m["id"] == *id)))
-                .cloned()
+                .map(|msg| {
+                    let mut m = msg.clone();
+                    m["pinned"] = json!(true);
+                    json!({
+                        "message": m,
+                        "pinned_at": msg["timestamp"],
+                    })
+                })
                 .collect();
-            (200, Value::Array(pinned))
+            (200, json!({ "items": items, "has_more": false }))
         }
         (Method::Put, [id]) => {
             let exists = state
