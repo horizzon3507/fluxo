@@ -41,7 +41,7 @@ pub enum News {
     /// A new message the account wants to hear about.
     Notice(Notice),
     /// The account itself, at the start and when it changes.
-    Own(Own),
+    Own(Box<Own>),
     /// The member list that is open, or one that was open just before.
     Members(Members),
     /// The connection dropped, and another one is on the way.
@@ -342,7 +342,7 @@ fn tell_own(
     let own = gateway.own()?;
     if last.as_ref() != Some(&own) {
         *last = Some(own.clone());
-        tell(News::Own(own));
+        tell(News::Own(Box::new(own)));
     }
     Ok(())
 }

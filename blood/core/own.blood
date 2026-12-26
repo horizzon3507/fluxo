@@ -12,6 +12,9 @@ pub struct Own {
     pub pronouns: str
     /// `online`, `idle`, `dnd` or `invisible`.
     pub status: str
+    /// When the status ends and the one that comes after it, as the server writes them, or empty.
+    pub status_until: str
+    pub status_after: str
     pub custom: CustomStatus
     /// The nickname in each community, or empty where there is none.
     pub nicks: std.Map<str, str>
@@ -55,7 +58,12 @@ priv struct WireCustom {
 }
 
 @derive(std.Json)
-priv struct WireSettings { priv status: Option<str>, priv custom_status: Option<WireCustom> }
+priv struct WireSettings {
+    priv status: Option<str>
+    priv status_resets_at: Option<str>
+    priv status_resets_to: Option<str>
+    priv custom_status: Option<WireCustom>
+}
 
 @derive(std.Json)
 priv struct WireSettingsFrame { priv d: WireSettings }
@@ -99,6 +107,8 @@ pub fn new_own() -> Own {
         bio: ""
         pronouns: ""
         status: "online"
+        status_until: ""
+        status_after: ""
         custom: CustomStatus { text: "", emoji: "", emoji_id: "", until: "" }
         nicks: std.Map.new()
         fixed: Vec.new()
@@ -164,6 +174,8 @@ priv fn put_profile(mut own: Own, user: WireOwn) {
 
 priv fn put_settings(mut own: Own, settings: WireSettings) {
     if settings.status is Some(status) { own.status = status.clone() }
+    own.status_until = (settings.status_resets_at ?? "").clone()
+    own.status_after = (settings.status_resets_to ?? "").clone()
     own.custom = CustomStatus { text: "", emoji: "", emoji_id: "", until: "" }
     if settings.custom_status is Some(custom) {
         own.custom = CustomStatus {

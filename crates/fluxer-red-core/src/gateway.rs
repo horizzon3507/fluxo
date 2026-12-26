@@ -166,6 +166,9 @@ pub struct Own {
     pub pronouns: String,
     /// `online`, `idle`, `dnd` or `invisible`.
     pub status: String,
+    /// When the status ends and the one that comes after it, as the server writes them, or empty.
+    pub status_until: String,
+    pub status_after: String,
     pub custom: CustomStatus,
     /// The nickname in each community, or empty where there is none.
     pub nicks: BTreeMap<String, String>,

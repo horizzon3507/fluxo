@@ -245,3 +245,23 @@ fn the_last_status_chosen_goes_last() {
     answer(&mut rt, &last, Ok(()));
     assert_eq!(rt.state.status(), Some("online"));
 }
+
+#[test]
+fn a_status_ends_at_its_time() {
+    let mut rt = scene("settings-profile", (1080.0, 720.0));
+    for (until, after, now) in [
+        ("2090-01-01T00:00:00Z", "idle", "dnd"),
+        ("2020-01-01T00:00:00Z", "idle", "idle"),
+        ("2020-01-01T00:00:00Z", "", "online"),
+    ] {
+        rt.update(|s, _| {
+            s.on_own(Own {
+                status: "dnd".into(),
+                status_until: until.into(),
+                status_after: after.into(),
+                ..profile::sample()
+            });
+        });
+        assert_eq!(rt.state.status(), Some(now));
+    }
+}

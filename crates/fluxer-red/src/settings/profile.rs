@@ -173,7 +173,16 @@ impl State {
     /// The status to show: the one just chosen, or the one the server has.
     pub fn status(&self) -> Option<&str> {
         let own = self.own.as_ref()?;
-        Some(self.settings.form.status.as_deref().unwrap_or(&own.status))
+        let over = own
+            .status_until
+            .parse::<Timestamp>()
+            .is_ok_and(|end| end <= Timestamp::now());
+        let now = match own.status_after.as_str() {
+            _ if !over => &own.status,
+            "" => "online",
+            after => after,
+        };
+        Some(self.settings.form.status.as_deref().unwrap_or(now))
     }
 
     fn set_status(&mut self, status: &str) {
@@ -435,6 +444,8 @@ pub fn sample() -> Own {
         bio: "Leio de tudo.\nModero o Fluxer em Português.".into(),
         pronouns: "ela/dela".into(),
         status: "dnd".into(),
+        status_until: String::new(),
+        status_after: String::new(),
         custom: CustomStatus {
             text: "Lendo até as 18h".into(),
             ..CustomStatus::default()

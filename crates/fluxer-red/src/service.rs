@@ -544,7 +544,7 @@ impl Work {
                     let mut tell = |news| match news {
                         News::Live(directory) => show(Answer::Live(directory)),
                         News::Members(list) => show(Answer::Members(list)),
-                        News::Own(own) => show(Answer::Own(Box::new(own))),
+                        News::Own(own) => show(Answer::Own(own)),
                         News::Down => show(Answer::Down),
                         News::Up => self.ask_room(Ask::Refresh),
                         News::Notice(notice) => notify(notice),

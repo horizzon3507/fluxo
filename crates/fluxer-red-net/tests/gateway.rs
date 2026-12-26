@@ -395,7 +395,7 @@ fn own(bench: &Bench, what: impl Fn(&Own) -> bool) -> Own {
         if let News::Own(own) = bench.news.recv_timeout(LIMIT).expect("news")
             && what(&own)
         {
-            return own;
+            return *own;
         }
     }
 }

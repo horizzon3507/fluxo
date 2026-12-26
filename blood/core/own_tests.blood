@@ -57,3 +57,11 @@ test "the status goes out as the server reads it" {
     let g = signed_in()?
     assert presence(g.own) == "{\"op\":3,\"d\":{\"status\":\"dnd\",\"afk\":false,\"mobile\":false}}"
 }
+
+test "a status can have an end" {
+    let g = signed_in()?
+    assert hear_own(mut g, "USER_SETTINGS_UPDATE", "{\"status\":\"dnd\",\"status_resets_at\":\"2030-01-01T00:00:00Z\",\"status_resets_to\":\"idle\"}")? == .Directory
+    assert g.own.status == "dnd"
+    assert g.own.status_until == "2030-01-01T00:00:00Z"
+    assert g.own.status_after == "idle"
+}
