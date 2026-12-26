@@ -38,10 +38,17 @@ impl Instance {
     /// The image at the address of a message's file, still and at most `width` pixels wide.
     pub fn image(&self, token: &Secret, url: &str, width: u32) -> Result<Vec<u8>, NetError> {
         let url = self.signed_again(token, url)?;
-        let sized = with(&url, &format!("width={width}&format=webp"));
+        let ours = self.serves(&url);
+        // Only the instance's own media proxy understands resize query params; external URLs
+        // (such as signed embed images) must keep their exact query string intact.
+        let address = if ours {
+            with(&url, &format!("width={width}&format=webp"))
+        } else {
+            url
+        };
         // No other server can see the token.
-        let token = self.serves(&url).then_some(token);
-        self.http.file(&sized, token, MAX_IMAGE)
+        let token = ours.then_some(token);
+        self.http.file(&address, token, MAX_IMAGE)
     }
 
     /// An address that opens a message's file in a browser, for some minutes at least.
