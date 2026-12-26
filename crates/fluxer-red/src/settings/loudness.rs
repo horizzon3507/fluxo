@@ -9,7 +9,11 @@ use rune_kit::{
     IconButton, IconButtonVariant, Kit, Select, SelectAppearance, SelectOption, SelectState,
 };
 
-use crate::{app::State, home};
+use crate::{
+    app::State,
+    home,
+    session::{Link, Session},
+};
 
 use super::{Tab, choice, field, hint};
 
@@ -109,13 +113,25 @@ impl State {
         list.iter().find(|c| c.id == *id)
     }
 
+    fn is_live(&self) -> bool {
+        matches!(
+            &self.session,
+            Session::SignedIn {
+                link: Link::Live(_),
+                ..
+            }
+        )
+    }
+
     fn change_volume(&mut self, change: impl FnOnce(&mut Volume)) {
         let channel = self.loudness_channel().map(|c| c.id.clone());
+        let live = self.is_live();
         let form = &mut self.settings.form;
         let (Some(own), Some(community)) = (&self.own, form.place.clone()) else {
             return;
         };
-        if form.loudness.waiting.is_some() {
+        // Without the connection these rules can be old, and sending them would undo what is new.
+        if !live || form.loudness.waiting.is_some() {
             return;
         }
         let rules = own.rules.get(&community).cloned().unwrap_or_default();
@@ -222,7 +238,7 @@ pub fn view(s: &State, own: &Own, place: &str, k: &Kit, layer: &mut Vec<El>) -> 
         .placeholder(until(s, &volume))
         .appearance(SelectAppearance::Field)
         .fill()
-        .disabled(picker.waiting.is_some())
+        .disabled(picker.waiting.is_some() || !s.is_live())
         .max_height(280.0)
         .open_state(&picker.mutes, |s: &mut State| {
             &mut s.settings.form.loudness.mutes
@@ -254,7 +270,11 @@ pub fn view(s: &State, own: &Own, place: &str, k: &Kit, layer: &mut Vec<El>) -> 
             k,
         ));
     }
-    let mut words = String::from("Vale também no cliente oficial.");
+    let mut words = String::from(if s.is_live() {
+        "Vale também no cliente oficial."
+    } else {
+        "Reconectando ao Fluxer… Dá para mudar quando a conexão voltar."
+    });
     if channel.is_some() && is_muted(&rules.volume) {
         let _ = write!(words, " {whole} já está em silêncio.");
     }

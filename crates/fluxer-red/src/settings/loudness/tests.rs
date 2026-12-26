@@ -136,3 +136,21 @@ fn a_channel_that_is_gone_gives_way_to_the_community() {
     });
     assert!(matches!(sent(&rt), [Change::Volume { volume, .. }] if volume.muted));
 }
+
+#[test]
+fn nothing_changes_while_the_connection_is_down() {
+    let mut rt = community();
+    rt.update(|s, _| {
+        let Session::SignedIn { link, .. } = &mut s.session else {
+            panic!("signed in");
+        };
+        let Link::Live(directory) = link.clone() else {
+            panic!("live");
+        };
+        *link = Link::Lost(directory);
+    });
+    settle(&mut rt);
+    press(&mut rt, "level-2");
+    rt.update(|s, _| s.mute(FOREVER));
+    assert!(sent(&rt).is_empty());
+}
