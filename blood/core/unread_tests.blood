@@ -161,3 +161,23 @@ test "a direct message is for the account even with only mentions" {
     assert shown(g) == "false 0 true 1"
     assert g.notice is .Some(_)
 }
+
+test "relationships follow add, update and remove events" {
+    let g = start(READ)?
+    let step = event(mut g, "RELATIONSHIP_ADD", "{\"id\":\"2\",\"type\":3,\"user\":{\"id\":\"2\",\"username\":\"bia\",\"global_name\":\"Bia\",\"avatar\":\"ava-bia\"}}")?
+    assert step == .Directory
+    let dir = arranged(g.directory, g.reads)
+    assert dir.relationships.len() == 1
+    assert dir.relationships[0].id == "2"
+    assert dir.relationships[0].kind == 3
+    assert dir.relationships[0].user.name == "Bia"
+    let step2 = event(mut g, "RELATIONSHIP_UPDATE", "{\"id\":\"2\",\"type\":1}")?
+    assert step2 == .Directory
+    let dir2 = arranged(g.directory, g.reads)
+    assert dir2.relationships.len() == 1
+    assert dir2.relationships[0].kind == 1
+    assert dir2.relationships[0].user.name == "Bia"
+    let step3 = event(mut g, "RELATIONSHIP_REMOVE", "{\"id\":\"2\",\"type\":1}")?
+    assert step3 == .Directory
+    assert arranged(g.directory, g.reads).relationships.len() == 0
+}

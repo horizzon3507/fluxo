@@ -23,6 +23,7 @@ use crate::{
     profile::ProfileSeed,
     session::{Account, Event},
     settings::{self, loudness, profile::status_dot},
+    social,
 };
 
 /// A list that opened under a resting pointer would close with the press meant to open it.
@@ -108,10 +109,15 @@ pub fn view(
 ) -> El {
     let community = s.home.community(directory);
     let channel = s.home.channel(directory);
-    let title = channel.map_or_else(
-        || place_name(community).to_owned(),
-        |c| channel_name(c, community.is_some()),
-    );
+    let friends_open = community.is_none() && s.social.friends_open;
+    let title = if friends_open {
+        "Amigos".to_owned()
+    } else {
+        channel.map_or_else(
+            || place_name(community).to_owned(),
+            |c| channel_name(c, community.is_some()),
+        )
+    };
     let side = row()
         .key("places")
         .w_full()
@@ -131,22 +137,40 @@ pub fn view(
     let narrow = s.home.page_width(cx.window_width(), s.people.pane.width()) < PAGE_MIN;
     let listed = channel.is_some_and(|c| people::has_list(c, community.is_some()));
     let mut toolbar = Toolbar::new().title(title);
-    if channel.is_some() {
-        let mut trailing = row()
-            .items_center()
-            .gap(4.0)
-            .child(crate::pins::button(s, k));
-        if listed {
-            trailing = trailing.child(people::button(s, narrow, k));
-        }
-        toolbar = toolbar.trailing(trailing);
+    let mut trailing = Vec::new();
+    if let (Some(comm), Some(ch)) = (community, channel)
+        && comm.available
+        && can_open(ch)
+    {
+        let comm_name = comm.name.clone();
+        let ch_id = ch.id.clone();
+        trailing.push(
+            Button::new("Convidar")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |s: &mut State| {
+                    s.open_share_invite(comm_name.clone(), ch_id.clone());
+                })
+                .build(k)
+                .key("community-invite"),
+        );
     }
-    if let Some(channel) = channel.filter(|_| s.own.is_some()) {
+    if channel.is_some() && !friends_open {
+        trailing.push(crate::pins::button(s, k));
+    }
+    if let Some(channel) = channel.filter(|_| s.own.is_some() && !friends_open) {
         let place = community.map_or("", |c| &c.id);
-        toolbar = toolbar.trailing(loudness::button(place, channel, k));
+        trailing.push(loudness::button(place, channel, k));
     }
-    let page = if s.people_cover() {
+    if listed && !friends_open {
+        trailing.push(people::button(s, narrow, k));
+    }
+    if !trailing.is_empty() {
+        toolbar = toolbar.trailing(row().gap(4.0).items_center().children(trailing));
+    }
+    let page = if s.people_cover() && !friends_open {
         people::view(s, k)
+    } else if friends_open {
+        social::friends_view(s, directory, k)
     } else {
         main(s, account, community, channel, k)
     };
@@ -218,6 +242,22 @@ fn rail(s: &State, directory: &Directory, open: Option<&Community>, k: &Kit) -> 
                 move |s: &mut State, _, _| s.open_loudness(&id, None)
             })
         });
+        let join_invite = col()
+            .key("join-invite")
+            .w(TILE)
+            .h(TILE)
+            .shrink_by(0.0)
+            .center()
+            .radius(k.radius.md)
+            .fill(k.c.bg_base)
+            .border(1.0, k.c.border_base)
+            .role("listitem")
+            .label("Usar convite de servidor")
+            .help("Usar convite de servidor")
+            .focusable(true)
+            .focus_ring(2.0, 2.0, k.c.border_focus)
+            .on_press(|s: &mut State, tx: &mut Tx| s.open_invite_modal(tx))
+            .child(text("+").font(k.ty.body_medium).color(k.c.text_base));
         col()
             .w(RAIL)
             .h_full()
@@ -231,6 +271,7 @@ fn rail(s: &State, directory: &Directory, open: Option<&Community>, k: &Kit) -> 
             .py(8.0)
             .child(direct)
             .children(tiles)
+            .child(join_invite)
     })
 }
 
@@ -329,10 +370,14 @@ fn channels(
     k: &Kit,
 ) -> El {
     let list = community.map_or(&directory.direct, |c| &c.channels);
+    let friends_open = community.is_none() && s.social.friends_open;
+    let incoming = social::pending_incoming(directory);
     let mut h = DefaultHasher::new();
     s.prefs.now.hash(&mut h);
     community.map(|c| (&c.id, &c.name)).hash(&mut h);
     open.map(|c| c.id.as_str()).hash(&mut h);
+    friends_open.hash(&mut h);
+    incoming.hash(&mut h);
     online.hash(&mut h);
     account.user.display_name().hash(&mut h);
     s.status().hash(&mut h);
@@ -359,6 +404,15 @@ fn channels(
                 .build(k)
                 .key("place"),
         );
+        if community.is_none() {
+            let mut friends = SidebarRow::new("Amigos")
+                .selected(friends_open)
+                .on_select(|s: &mut State, tx: &mut Tx| s.open_friends(tx));
+            if incoming > 0 {
+                friends = friends.badge(count(incoming));
+            }
+            side = side.child(friends.build(k).key("friends-row"));
+        }
         for channel in list {
             let name = channel_name(channel, community.is_some());
             side = side.child(if channel.kind == CATEGORY {
@@ -370,9 +424,10 @@ fn channels(
                 let place = community.map(|c| c.id.clone());
                 let link = channel.kind == LINK;
                 let mut item = SidebarRow::new(name.clone())
-                    .selected(open.is_some_and(|open| open.id == channel.id))
+                    .selected(!friends_open && open.is_some_and(|open| open.id == channel.id))
                     .on_select(move |s: &mut State, tx: &mut Tx| {
                         if !link {
+                            s.social.friends_open = false;
                             s.home.open(place.clone(), id.clone());
                             s.follow_home(tx);
                         } else if url.starts_with("https://") || url.starts_with("http://") {

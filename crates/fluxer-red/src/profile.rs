@@ -2,12 +2,13 @@
 
 use fluxer_red_net::{
     Asset, GuildMemberProfile, MutualGuild, NetError, Profile, ProfileDetails, ProfileUser,
+    Relationship,
 };
 use jiff::Timestamp;
-use rune::{Color, El, col, el, row, text};
-use rune_kit::{Dialog, Kit};
+use rune::{Color, El, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Dialog, Kit};
 
-use crate::{app::State, avatars, login, session::Session};
+use crate::{app::State, avatars, login, session::Session, social};
 
 /// What is already known about a person before their profile arrives from the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -285,6 +286,76 @@ pub fn overlays(s: &State, k: &Kit, layer: &mut Vec<El>) {
             );
         }
         Phase::Ready(_) => {}
+    }
+
+    let is_self = match &s.session {
+        Session::SignedIn { account, .. } => account.user.id == card.seed.user_id,
+        _ => true,
+    };
+    if !is_self {
+        let dm_user = card.seed.user_id.clone();
+        let mut actions = row().key("profile-actions").w_full().gap(8.0).child(
+            Button::new("Mensagem")
+                .variant(ButtonVariant::Contrast)
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    s.close_profile();
+                    s.start_dm(dm_user.clone(), tx);
+                })
+                .build(k)
+                .key("profile-dm"),
+        );
+        let rel_kind = s
+            .directory()
+            .and_then(|dir| social::relationship_of(dir, &card.seed.user_id))
+            .map(|r| r.kind);
+        let uid = card.seed.user_id.clone();
+        match rel_kind {
+            Some(Relationship::FRIEND) => {
+                actions = actions.child(
+                    Button::new("Remover amigo")
+                        .on_press(move |s: &mut State| s.remove_friend(uid.clone()))
+                        .build(k)
+                        .key("profile-relationship"),
+                );
+            }
+            Some(Relationship::INCOMING) => {
+                actions = actions.child(
+                    Button::new("Aceitar pedido")
+                        .on_press(move |s: &mut State| s.accept_friend(uid.clone()))
+                        .build(k)
+                        .key("profile-relationship"),
+                );
+            }
+            Some(Relationship::OUTGOING) => {
+                actions = actions.child(
+                    Button::new("Cancelar pedido")
+                        .on_press(move |s: &mut State| s.remove_friend(uid.clone()))
+                        .build(k)
+                        .key("profile-relationship"),
+                );
+            }
+            Some(Relationship::BLOCKED) => {
+                actions = actions.child(
+                    Button::new("Desbloquear")
+                        .on_press(move |s: &mut State| s.remove_friend(uid.clone()))
+                        .build(k)
+                        .key("profile-relationship"),
+                );
+            }
+            _ => {
+                if let Some(handle) = username.map(str::to_owned) {
+                    actions = actions.child(
+                        Button::new("Adicionar amigo")
+                            .on_press(move |s: &mut State| {
+                                s.send_friend_request_to(handle.clone());
+                            })
+                            .build(k)
+                            .key("profile-relationship"),
+                    );
+                }
+            }
+        }
+        body = body.child(actions);
     }
 
     let close = |s: &mut State| s.close_profile();

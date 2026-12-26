@@ -226,6 +226,25 @@ impl State {
                 community,
                 result,
             } => self.on_profile(&requester, &user, community.as_deref(), *result),
+            FileNews::SocialAction {
+                requester,
+                message,
+                ok,
+            } => self.on_social_action(&requester, message, ok),
+            FileNews::DirectOpened { requester, result } => {
+                self.on_direct_opened(&requester, result, tx);
+            }
+            FileNews::InvitePreview {
+                requester,
+                code,
+                result,
+            } => self.on_invite_preview(&requester, &code, *result),
+            FileNews::InviteJoined { requester, result } => {
+                self.on_invite_joined(&requester, *result, tx);
+            }
+            FileNews::InviteCreated { requester, result } => {
+                self.on_invite_created(&requester, result);
+            }
         }
     }
 

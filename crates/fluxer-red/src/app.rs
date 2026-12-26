@@ -1,6 +1,6 @@
 use fluxer_red_net::{
-    Ask, Asset, Channel, Community, Directory, Message, NetError, Own, Page, Person, RoomNews,
-    Secret, User,
+    Ask, Asset, Channel, Community, Directory, Message, NetError, Own, Page, Person, Relationship,
+    RoomNews, Secret, User,
 };
 use jiff::tz::TimeZone;
 use rune::{
@@ -23,6 +23,7 @@ use crate::{
     service::{Service, Write},
     session::{Account, Answer, Effect, Event, Link, Problem, Session},
     settings::{self, Settings, Tab},
+    social::{self, Social},
 };
 
 pub struct State {
@@ -40,6 +41,7 @@ pub struct State {
     pub pins: crate::pins::Pins,
     pub autocomplete: crate::autocomplete::Autocomplete,
     pub profile: Option<ProfileCard>,
+    pub social: Social,
     pub zone: TimeZone,
     pub prefs: Store,
     pub settings: Settings,
@@ -66,6 +68,7 @@ impl State {
             pins: crate::pins::Pins::default(),
             autocomplete: crate::autocomplete::Autocomplete::default(),
             profile: None,
+            social: Social::default(),
             zone: TimeZone::system(),
             prefs: Store::loaded(),
             settings: Settings::default(),
@@ -139,6 +142,7 @@ impl State {
             self.pins.clear();
             self.autocomplete.reset();
             self.profile = None;
+            self.social.forget();
         }
         for effect in effects {
             if let Effect::Open(page) = &effect {
@@ -158,6 +162,7 @@ impl State {
                 Effect::Open(_) => {}
             }
         }
+        self.apply_pending_social(tx);
         self.follow_home(tx);
         self.note_covered();
         self.mark_read();
@@ -340,6 +345,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         crate::pins::overlay(s, &k, &mut layer);
         settings::overlay(s, &k, &mut layer);
         profile::overlays(s, &k, &mut layer);
+        social::overlays(s, &k, &mut layer);
         return rune_kit::root(page, layer);
     }
     login::view(s, &k)
@@ -477,6 +483,15 @@ pub fn spec() -> AppSpec<State> {
                 s.chat = Some(sample_chat(chat::samples()));
                 people::sample(s, false);
                 profile::sample(s);
+            }),
+            ("friends", |s| {
+                signed_in(s, "Marina", true, Link::Live(directory()));
+                s.social.friends_open = true;
+            }),
+            ("invite", |s| {
+                in_channel(s);
+                s.chat = Some(sample_chat(chat::samples()));
+                social::sample_invite(s);
             }),
             ("chat-deleting", |s| {
                 in_channel(s);
@@ -787,6 +802,35 @@ fn directory() -> Directory {
         direct: vec![
             direct("201", 3, &[("3", "caio", ""), ("4", "Davi", "")]),
             direct("200", 1, &[("2", "Bia", "ava-bia")]),
+        ],
+        relationships: vec![
+            Relationship {
+                id: "2".into(),
+                kind: Relationship::FRIEND,
+                user: Person {
+                    id: "2".into(),
+                    name: "Bia".into(),
+                    avatar: "ava-bia".into(),
+                },
+            },
+            Relationship {
+                id: "3".into(),
+                kind: Relationship::INCOMING,
+                user: Person {
+                    id: "3".into(),
+                    name: "caio".into(),
+                    avatar: String::new(),
+                },
+            },
+            Relationship {
+                id: "4".into(),
+                kind: Relationship::OUTGOING,
+                user: Person {
+                    id: "4".into(),
+                    name: "Davi".into(),
+                    avatar: String::new(),
+                },
+            },
         ],
     }
 }
