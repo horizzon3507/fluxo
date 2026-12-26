@@ -13,6 +13,7 @@ use rune_kit::Kit;
 
 use crate::{
     app::State, avatars, chat::find_channel, compose, embeds, home, pictures, prefs::Density,
+    profile::ProfileSeed,
 };
 
 #[cfg(test)]
@@ -180,8 +181,24 @@ fn build(
         words = words.child(answered(reply, k));
     }
     let author = display_name(&message.author);
-    let author_color = avatars::role_color(s.role_color(&message.author.id), k);
+    let author_color_rgb = s.role_color(&message.author.id);
+    let author_color = avatars::role_color(author_color_rgb, k);
+    let author_asset = avatars::person_asset(&message.author);
+    let author_seed = ProfileSeed {
+        user_id: message.author.id.clone(),
+        community: s
+            .directory()
+            .and_then(|d| s.home.community(d))
+            .map(|c| c.id.clone()),
+        name: author.to_owned(),
+        username: None,
+        avatar: author_asset.clone(),
+        status: None,
+        color: author_color_rgb,
+        focus_return: None,
+    };
     if !goes_on {
+        let name_seed = author_seed.clone();
         words = words.child(
             row()
                 .w_full()
@@ -192,7 +209,12 @@ fn build(
                         .key("author")
                         .font(k.ty.body_medium)
                         .color(author_color)
-                        .truncate(),
+                        .truncate()
+                        .focusable(true)
+                        .focus_ring(2.0, 2.0, k.c.border_focus)
+                        .on_press(move |s: &mut State, _: &mut Tx| {
+                            s.open_profile(name_seed.clone())
+                        }),
                 )
                 .child(
                     text(clock.to_owned())
@@ -240,7 +262,10 @@ fn build(
     let side = if goes_on {
         el().w(FACE).shrink_by(0.0)
     } else {
-        avatars::face(s, avatars::person_asset(&message.author), author, FACE, k)
+        let face_seed = author_seed;
+        avatars::face(s, author_asset, author, FACE, k)
+            .key("author-avatar")
+            .on_press(move |s: &mut State, _: &mut Tx| s.open_profile(face_seed.clone()))
     };
     let mut line = row()
         .w_full()

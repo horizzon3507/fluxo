@@ -20,6 +20,7 @@ use crate::{
     alerts::count,
     app::State,
     avatars, chat, login, people,
+    profile::ProfileSeed,
     session::{Account, Event},
     settings::{self, loudness, profile::status_dot},
 };
@@ -421,6 +422,16 @@ fn channels(
         if !online {
             side = side.footer(login::busy("Reconectando…", k).key("reconnecting"));
         }
+        let own_seed = ProfileSeed {
+            user_id: account.user.id.clone(),
+            community: community.map(|c| c.id.clone()),
+            name: account.user.display_name().to_owned(),
+            username: Some(account.user.username.clone()),
+            avatar: avatars::account_asset(&account.user),
+            status: Some(if online { "online" } else { "offline" }.into()),
+            color: s.role_color(&account.user.id),
+            focus_return: Some("account-profile".into()),
+        };
         side.footer(
             row()
                 .key("account")
@@ -428,21 +439,34 @@ fn channels(
                 .items_center()
                 .gap(8.0)
                 .pl(8.0)
-                .child(avatars::face(
-                    s,
-                    avatars::account_asset(&account.user),
-                    account.user.display_name(),
-                    24.0,
-                    k,
-                ))
                 .child(
-                    text(account.user.display_name().to_owned())
-                        .key("name")
-                        .font(k.ty.ui)
-                        .color(k.c.text_muted)
+                    row()
+                        .key("account-profile")
                         .grow(1.0)
                         .min_w(0.0)
-                        .truncate(),
+                        .items_center()
+                        .gap(8.0)
+                        .radius(k.radius.sm)
+                        .focusable(true)
+                        .focus_ring(2.0, 0.0, k.c.border_focus)
+                        .label(format!("Abrir perfil de {}", account.user.display_name()))
+                        .on_press(move |s: &mut State, _: &mut Tx| s.open_profile(own_seed.clone()))
+                        .child(avatars::face(
+                            s,
+                            avatars::account_asset(&account.user),
+                            account.user.display_name(),
+                            24.0,
+                            k,
+                        ))
+                        .child(
+                            text(account.user.display_name().to_owned())
+                                .key("name")
+                                .font(k.ty.ui)
+                                .color(k.c.text_muted)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .truncate(),
+                        ),
                 )
                 .children(s.status().map(|status| status_dot(status, k)))
                 .child(settings::button(k))
