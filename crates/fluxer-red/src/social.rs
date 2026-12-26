@@ -136,14 +136,15 @@ impl State {
         }
     }
 
-    pub fn send_friend_request_to(&mut self, username: String) {
-        let target = username.trim().to_owned();
-        if target.is_empty() {
-            return;
-        }
-        self.social.notice = Some((format!("Enviando pedido para {target}…"), true));
+    pub fn send_friend_request_by_id(&mut self, user_id: String) {
+        self.social.notice = Some(("Enviando pedido de amizade…".into(), true));
         if let (Some(service), Session::SignedIn { account, .. }) = (&self.service, &self.session) {
-            service.add_friend(account.user.id.clone(), account.token.clone(), target);
+            service.put_relationship(
+                account.user.id.clone(),
+                account.token.clone(),
+                user_id,
+                Relationship::FRIEND,
+            );
         }
     }
 
@@ -481,7 +482,7 @@ pub fn friends_view(s: &State, directory: &Directory, k: &Kit) -> El {
         FriendsTab::Add => {
             let field = TextArea::new(&s.social.add_input)
                 .label("Nome de usuário")
-                .placeholder("Digite o nome de usuário (ex: bia)")
+                .placeholder("Digite usuario#0000 (ex: bia#0001)")
                 .width(None)
                 .auto_grow(1, 1)
                 .on_edit(|s: &mut State| &mut s.social.add_input)
@@ -492,7 +493,7 @@ pub fn friends_view(s: &State, directory: &Directory, k: &Kit) -> El {
                 .min_w(0.0);
             content = content
                 .child(
-                    text("Adicione amigos pelo nome de usuário do Fluxer.")
+                    text("Adicione amigos pelo nome de usuário e tag (ex: bia#0001).")
                         .font(k.ty.body)
                         .color(k.c.text_muted)
                         .wrap(),

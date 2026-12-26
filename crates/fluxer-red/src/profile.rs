@@ -343,16 +343,14 @@ pub fn overlays(s: &State, k: &Kit, layer: &mut Vec<El>) {
                 );
             }
             _ => {
-                if let Some(handle) = username.map(str::to_owned) {
-                    actions = actions.child(
-                        Button::new("Adicionar amigo")
-                            .on_press(move |s: &mut State| {
-                                s.send_friend_request_to(handle.clone());
-                            })
-                            .build(k)
-                            .key("profile-relationship"),
-                    );
-                }
+                actions = actions.child(
+                    Button::new("Adicionar amigo")
+                        .on_press(move |s: &mut State| {
+                            s.send_friend_request_by_id(uid.clone());
+                        })
+                        .build(k)
+                        .key("profile-relationship"),
+                );
             }
         }
         body = body.child(actions);
