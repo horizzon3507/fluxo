@@ -99,7 +99,18 @@ impl State {
         })
     }
 
+    /// The channel to change, if it is still there.
+    fn loudness_channel(&self) -> Option<&Channel> {
+        let form = &self.settings.form;
+        let (id, place) = (form.loudness.channel.as_ref()?, form.place.as_ref()?);
+        let directory = self.directory()?;
+        let community = directory.communities.iter().find(|c| c.id == *place);
+        let list = community.map_or(&directory.direct, |c| &c.channels);
+        list.iter().find(|c| c.id == *id)
+    }
+
     fn change_volume(&mut self, change: impl FnOnce(&mut Volume)) {
+        let channel = self.loudness_channel().map(|c| c.id.clone());
         let form = &mut self.settings.form;
         let (Some(own), Some(community)) = (&self.own, form.place.clone()) else {
             return;
@@ -108,14 +119,14 @@ impl State {
             return;
         }
         let rules = own.rules.get(&community).cloned().unwrap_or_default();
-        let mut volume = volume_of(&rules, form.loudness.channel.as_deref());
+        let mut volume = volume_of(&rules, channel.as_deref());
         let old = volume.clone();
         change(&mut volume);
         if volume == old {
             return;
         }
         form.loudness.waiting = Some((community.clone(), rules.version));
-        let change = match form.loudness.channel.clone() {
+        let change = match channel {
             None => Change::Volume { community, volume },
             Some(channel) => {
                 let mut channels = rules.channels;
@@ -169,10 +180,7 @@ pub fn view(s: &State, own: &Own, place: &str, k: &Kit, layer: &mut Vec<El>) -> 
     let community = directory.communities.iter().find(|c| c.id == place);
     let list = community.map_or(&directory.direct, |c| &c.channels);
     let picker = &s.settings.form.loudness;
-    let channel = picker
-        .channel
-        .as_ref()
-        .and_then(|id| list.iter().find(|c| c.id == *id));
+    let channel = s.loudness_channel();
     let whole = if community.is_some() {
         "Toda a comunidade"
     } else {

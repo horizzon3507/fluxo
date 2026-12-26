@@ -126,3 +126,13 @@ fn direct_messages_can_be_muted() {
     assert!(matches!(sent(&rt), [Change::Volume { community, volume }]
             if community.is_empty() && volume.muted && volume.until.is_empty()));
 }
+
+#[test]
+fn a_channel_that_is_gone_gives_way_to_the_community() {
+    let mut rt = community();
+    rt.update(|s, _| {
+        s.open_loudness("10", Some("gone".into()));
+        s.mute(FOREVER);
+    });
+    assert!(matches!(sent(&rt), [Change::Volume { volume, .. }] if volume.muted));
+}
