@@ -39,6 +39,7 @@ pub struct State {
     pub pictures: Pictures,
     pub avatars: Avatars,
     pub pins: crate::pins::Pins,
+    pub search: crate::search::Search,
     pub autocomplete: crate::autocomplete::Autocomplete,
     pub profile: Option<ProfileCard>,
     pub social: Social,
@@ -66,6 +67,7 @@ impl State {
             pictures: Pictures::default(),
             avatars: Avatars::default(),
             pins: crate::pins::Pins::default(),
+            search: Default::default(),
             autocomplete: crate::autocomplete::Autocomplete::default(),
             profile: None,
             social: Social::default(),
@@ -140,6 +142,7 @@ impl State {
             self.settings = Settings::default();
             self.own = None;
             self.pins.clear();
+            self.search.close();
             self.autocomplete.reset();
             self.profile = None;
             self.social.forget();
@@ -202,6 +205,7 @@ impl State {
         tx.instant();
         self.pictures.forget();
         self.pins.clear();
+        self.search.close();
         self.autocomplete.reset();
         let Session::SignedIn { account, .. } = &self.session else {
             self.chat = None;
@@ -344,6 +348,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         compose::overlays(s, &k, &mut layer);
         pictures::overlay(s, &k, cx, &mut layer);
         crate::pins::overlay(s, &k, &mut layer);
+        crate::search::overlay(s, &k, &mut layer);
         settings::overlay(s, &k, &mut layer);
         profile::overlays(s, &k, &mut layer);
         social::overlays(s, &k, &mut layer);
@@ -353,13 +358,18 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 }
 
 fn on_key(s: &mut State, key: &KeyEvent, _: &mut Tx) -> bool {
+    if key.is_command('f') && s.chat.is_some() && s.settings.open.is_none() {
+        s.search.open = true;
+        return true;
+    }
     if settings::is_shortcut(key) && s.directory().is_some() {
         s.close_lightbox();
         s.close_pins();
+        s.search.close();
         s.open_settings();
         return true;
     }
-    if key.key == rune::Key::Escape && (s.close_lightbox() || s.close_pins()) {
+    if key.key == rune::Key::Escape && (s.search.close() || s.close_lightbox() || s.close_pins()) {
         return true;
     }
     let hit = is_sidebar_toggle(key);
@@ -425,6 +435,10 @@ pub fn spec() -> AppSpec<State> {
             ("chat-lightbox", |s| {
                 in_channel(s);
                 pictures::sample_lightbox(s);
+            }),
+            ("chat-search", |s| {
+                in_channel(s);
+                crate::search::sample_scene(s);
             }),
             ("chat-pins", |s| {
                 in_channel(s);
@@ -1109,6 +1123,38 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn search_result_jumps_to_older_page() {
+        let mut rt = reading(30);
+        press(&mut rt, "search-button");
+        assert!(rt.state.search.open);
+        rt.update(|s, _| {
+            s.search
+                .receive(s.search.request, Some(crate::search::sample_results()))
+        });
+        settle(&mut rt);
+        press(&mut rt, "search-jump-12");
+        assert!(!rt.state.search.open);
+        assert_eq!(
+            rt.state.chat.as_ref().unwrap().pending_jump.as_deref(),
+            Some("12")
+        );
+        rt.update(|s, tx| tell(s, tx, RoomNews::Page(numbered(1))));
+        settle(&mut rt);
+        assert_eq!(
+            rt.state
+                .chat
+                .as_ref()
+                .unwrap()
+                .highlighted
+                .as_ref()
+                .unwrap()
+                .0,
+            "12"
+        );
+        assert!(rt.presented("12").is_some());
     }
 
     #[test]

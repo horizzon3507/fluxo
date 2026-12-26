@@ -85,6 +85,7 @@ pub enum FileNews {
         people: Result<Vec<Person>, NetError>,
     },
     /// Pinned messages of a channel, or `None` if loading failed.
+    Search(u64, Option<fluxer_red_net::SearchOutcome>),
     Pins {
         channel: String,
         messages: Option<Vec<Message>>,
@@ -521,6 +522,20 @@ impl Service {
             if let Err(error) = told {
                 eprintln!("fluxer-red: can't say that the account is writing: {error}");
             }
+        });
+    }
+
+    pub fn search(
+        &self,
+        request: u64,
+        token: Secret,
+        me: String,
+        query: fluxer_red_net::SearchQuery,
+    ) {
+        let (work, files) = (self.work.clone(), self.files.clone());
+        spawn("search", move || {
+            let result = work.file(|instance| instance.search_messages(&token, &me, &query));
+            files(FileNews::Search(request, result));
         });
     }
 

@@ -28,6 +28,38 @@ pub(crate) struct State {
 }
 
 impl State {
+    pub fn search(&self, body: &Value) -> (u16, Value) {
+        let Some(channel) = body["context_channel_id"].as_str() else {
+            return crate::not_found();
+        };
+        let query = body["content"].as_str().unwrap_or_default().to_lowercase();
+        let matches: Vec<_> = self
+            .channels
+            .get(channel)
+            .into_iter()
+            .flatten()
+            .rev()
+            .filter(|m| {
+                m["content"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_lowercase()
+                    .contains(&query)
+            })
+            .collect();
+        let page = body["page"].as_u64().unwrap_or(1).clamp(1, 400) as usize;
+        let limit = body["hits_per_page"].as_u64().unwrap_or(25).clamp(1, 25) as usize;
+        let messages: Vec<_> = matches
+            .iter()
+            .skip((page - 1) * limit)
+            .take(limit)
+            .collect();
+        (
+            200,
+            json!({"messages":messages,"total":matches.len(),"page":page,"hits_per_page":limit}),
+        )
+    }
+
     pub fn new(address: &str) -> Self {
         let mut state = Self {
             files: Files::new(address),

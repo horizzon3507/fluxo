@@ -15,6 +15,7 @@ mod pictures;
 mod pins;
 mod prefs;
 mod profile;
+mod search;
 mod service;
 mod session;
 mod settings;
