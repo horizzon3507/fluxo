@@ -98,19 +98,26 @@ pub fn overlay(s: &State, k: &Kit, layer: &mut Vec<El>) {
             .max_h(290.)
             .scroll(ScrollSpec::default())
             .gap(8.);
-        if page.hits.is_empty() {
+        if page.hits.is_empty() && page.unavailable.is_empty() {
             list = list.child(status("Nenhuma mensagem disponível nesta página."));
         }
-        for hit in &page.hits {
+        let available = page.hits.iter().map(|hit| {
             let channel = hit.channel_id.clone();
             let id = hit.message.id.clone();
-            let remove = (channel.clone(), id.clone(), false);
             let item = search::result_row(k, hit, move |s, tx| s.visit_favorite(&channel, &id, tx));
+            (&hit.message.id, item)
+        });
+        let unavailable = page
+            .unavailable
+            .iter()
+            .map(|id| (id, status(&format!("Mensagem indisponível · {id}"))));
+        for (id, item) in available.chain(unavailable) {
+            let remove = (String::new(), id.clone(), false);
             let remove_button = Button::new("Remover")
                 .variant(ButtonVariant::Ghost)
                 .on_press(move |s: &mut State| s.load_favorites(None, Some(remove.clone())))
                 .build(k)
-                .key(format!("remove-{}", hit.message.id));
+                .key(format!("remove-{id}"));
             list = list.child(
                 row()
                     .w_full()
@@ -160,6 +167,7 @@ pub fn sample_scene(s: &mut State) {
                 message: chat::samples()[0].clone(),
             },
         ],
+        unavailable: vec![],
         before: None,
     });
 }

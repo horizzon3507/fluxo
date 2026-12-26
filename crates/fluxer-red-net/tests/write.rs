@@ -249,6 +249,13 @@ fn favorites_list_messages_across_channels_and_remove_them() {
     let page = instance.saved_messages(&token, "1", None).unwrap();
     assert_eq!(page.hits.len(), 1);
     assert_eq!(page.hits[0].message.id, a);
+    mock.refuse(Some((
+        200,
+        json!([{"message_id":a,"status":"missing_permissions","message":null}]),
+    )));
+    let page = instance.saved_messages(&token, "1", None).unwrap();
+    assert!(page.hits.is_empty());
+    assert_eq!(page.unavailable, [a]);
 }
 
 #[test]

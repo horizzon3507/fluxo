@@ -4,6 +4,7 @@ use ureq::http::Method;
 
 pub struct SavedPage {
     pub hits: Vec<SearchHit>,
+    pub unavailable: Vec<String>,
     pub before: Option<String>,
 }
 
@@ -29,13 +30,18 @@ impl Instance {
         } else {
             None
         };
-        let messages: Vec<_> = entries
-            .into_iter()
-            .filter(|e| e["status"] == "available" && e["message"].is_object())
-            .map(|mut e| e["message"].take())
-            .collect();
+        let mut messages = Vec::new();
+        let mut unavailable = Vec::new();
+        for mut entry in entries {
+            if entry["status"] == "available" && entry["message"].is_object() {
+                messages.push(entry["message"].take());
+            } else if let Some(id) = entry["message_id"].as_str() {
+                unavailable.push(id.to_owned());
+            }
+        }
         Ok(SavedPage {
             hits: parse_search_hits(&messages, me)?,
+            unavailable,
             before: next,
         })
     }
