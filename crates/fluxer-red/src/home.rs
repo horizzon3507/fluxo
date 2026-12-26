@@ -330,6 +330,9 @@ fn tile(
         .focusable(true)
         .focus_ring(2.0, 2.0, k.c.border_focus)
         .on_press(move |s: &mut State, tx: &mut Tx| {
+            if place.is_some() {
+                s.social.friends_open = false;
+            }
             s.home.go_to(place.clone());
             s.follow_home(tx);
         })
