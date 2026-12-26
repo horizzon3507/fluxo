@@ -17,6 +17,8 @@ fn profile_fetches_user_details_and_community_membership() {
 
     let in_guild = server.profile(&token, "2", Some("10")).unwrap();
     assert_eq!(in_guild.display_name(), "Bia (Design)");
+    assert_eq!(in_guild.bio(), "Design na comunidade Fluxer.");
+    assert_eq!(in_guild.accent_color(), Some(0xE06C75));
     assert_eq!(in_guild.guild_avatar(), Some("guild-bia"));
     assert_eq!(in_guild.joined_at(), Some("2025-03-14T12:00:00Z"));
     assert_eq!(in_guild.mutual_guilds.len(), 1);

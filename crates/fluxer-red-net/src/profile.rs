@@ -66,6 +66,8 @@ pub struct Profile {
     #[serde(default)]
     pub guild_member: Option<GuildMemberProfile>,
     #[serde(default)]
+    pub guild_member_profile: Option<ProfileDetails>,
+    #[serde(default)]
     pub mutual_guilds: Vec<MutualGuild>,
 }
 
@@ -80,27 +82,40 @@ impl Profile {
     }
 
     pub fn bio(&self) -> &str {
-        self.user_profile
+        self.guild_member_profile
             .as_ref()
             .and_then(|p| p.bio.as_deref())
             .filter(|s| !s.is_empty())
+            .or_else(|| {
+                self.user_profile
+                    .as_ref()
+                    .and_then(|p| p.bio.as_deref())
+                    .filter(|s| !s.is_empty())
+            })
             .or_else(|| self.user.bio.as_deref().filter(|s| !s.is_empty()))
             .unwrap_or("")
     }
 
     pub fn pronouns(&self) -> &str {
-        self.user_profile
+        self.guild_member_profile
             .as_ref()
             .and_then(|p| p.pronouns.as_deref())
             .filter(|s| !s.is_empty())
+            .or_else(|| {
+                self.user_profile
+                    .as_ref()
+                    .and_then(|p| p.pronouns.as_deref())
+                    .filter(|s| !s.is_empty())
+            })
             .or_else(|| self.user.pronouns.as_deref().filter(|s| !s.is_empty()))
             .unwrap_or("")
     }
 
     pub fn accent_color(&self) -> Option<u64> {
-        self.user_profile
+        self.guild_member_profile
             .as_ref()
             .and_then(|p| p.accent_color)
+            .or_else(|| self.user_profile.as_ref().and_then(|p| p.accent_color))
             .or(self.user.accent_color)
     }
 

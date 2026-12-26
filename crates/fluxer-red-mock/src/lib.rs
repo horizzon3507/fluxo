@@ -461,6 +461,15 @@ fn mock_profile(id: &str, query: &str) -> (u16, Value) {
     } else {
         json!([])
     };
+    let guild_member_profile = if guild_id == Some("10") && id == "2" {
+        json!({
+            "bio": "Design na comunidade Fluxer.",
+            "pronouns": "ela/dela",
+            "accent_color": 0xE06C75,
+        })
+    } else {
+        Value::Null
+    };
     (
         200,
         json!({
@@ -471,6 +480,7 @@ fn mock_profile(id: &str, query: &str) -> (u16, Value) {
                 "accent_color": user["accent_color"],
             },
             "guild_member": guild_member,
+            "guild_member_profile": guild_member_profile,
             "mutual_guilds": mutual,
         }),
     )
