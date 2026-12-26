@@ -362,6 +362,7 @@ pub fn sample(s: &mut State) {
                 roles: vec!["91".into()],
                 joined_at: Some("2025-03-14T12:00:00Z".into()),
             }),
+            guild_member_profile: None,
             mutual_guilds: vec![
                 MutualGuild {
                     id: "10".into(),
@@ -512,6 +513,7 @@ mod tests {
                         joined_at: Some("2025-03-14T12:00:00Z".into()),
                         ..GuildMemberProfile::default()
                     }),
+                    guild_member_profile: None,
                     mutual_guilds: vec![MutualGuild {
                         id: "10".into(),
                         nick: None,
