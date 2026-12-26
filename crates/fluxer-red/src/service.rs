@@ -418,7 +418,7 @@ impl Work {
                 instance.react(token, me, channel, id, emoji, *on)
             }
             Write::RemoveReaction { id, emoji, user } => {
-                instance.remove_reaction(token, channel, id, emoji, user)
+                return instance.remove_reaction(token, channel, id, emoji, user);
             }
         }?;
         self.ask_room(Ask::Frame(frame));

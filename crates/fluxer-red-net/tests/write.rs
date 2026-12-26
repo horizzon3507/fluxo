@@ -190,13 +190,9 @@ fn a_reaction_comes_back_as_an_event() {
     assert_eq!(people[0].id, "2");
     assert_eq!(people[0].name, "Bia");
 
-    let removed = read(
-        &instance
-            .remove_reaction(&token, "103", &id, &heart, "2")
-            .unwrap(),
-    );
-    assert_eq!(removed["t"], "MESSAGE_REACTION_REMOVE");
-    assert_eq!(removed["d"]["user_id"], "2");
+    instance
+        .remove_reaction(&token, "103", &id, &heart, "2")
+        .unwrap();
     assert!(
         instance
             .reaction_users(&token, "103", &id, &heart)

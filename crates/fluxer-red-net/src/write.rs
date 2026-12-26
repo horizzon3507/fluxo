@@ -150,6 +150,8 @@ impl Instance {
     }
 
     /// Removes one user's reaction from a message. Requires `MANAGE_MESSAGES` for other users.
+    /// Does not return a synthetic gateway frame because the room reducer only deduplicates the
+    /// signed-in account's own reactions; the gateway delivers the authoritative removal event.
     pub fn remove_reaction(
         &self,
         token: &Secret,
@@ -157,23 +159,14 @@ impl Instance {
         id: &str,
         emoji: &Emoji,
         user: &str,
-    ) -> Result<String, NetError> {
+    ) -> Result<(), NetError> {
         let name = emoji_part(emoji);
         let target = escape(user);
         let url = self.url(&format!(
             "/channels/{channel}/messages/{id}/reactions/{name}/{target}"
         ));
         self.http.empty(Method::DELETE, &url, Some(token), None)?;
-        let mut data = json!({
-            "user_id": user,
-            "channel_id": channel,
-            "message_id": id,
-            "emoji": { "name": emoji.name },
-        });
-        if !emoji.id.is_empty() {
-            data["emoji"]["id"] = json!(emoji.id);
-        }
-        Ok(frame("MESSAGE_REACTION_REMOVE", &data))
+        Ok(())
     }
 
     /// Says that the account is writing in a channel. It stands for about 10 seconds.
